@@ -94,13 +94,17 @@ const canvas3d = document.querySelector<HTMLCanvasElement>('[data-view="3d"] can
 const renderer = new VolumeRenderer(canvas3d);
 if (!renderer.ok) { $('noGl').hidden = false; document.body.classList.add('no-gl'); }
 // шейдер собирается в фоне, и о неудаче мы узнаём позже — прячем всё, что требует 3D
-renderer.onFail = () => {
+// Сообщает рендер синхронно изнутри того, кто ждал шейдер (отчёт, снимок экрана) — перестраиваем
+// интерфейс после, чтобы не сбить их временную раскладку окон
+renderer.onFail = () => setTimeout(() => {
   $('noGl').hidden = false;
   document.body.classList.add('no-gl');
   for (const id of ['compareBtn', 'modeBtn', 'recordBtn']) $(id).hidden = true;
+  closeCompare();
+  $<HTMLDialogElement>('compareDialog').close();
   applyMode(); // простой вид без 3D не имеет смысла — переходим в подробный (срезы работают)
   if (v.vol && layout === '3d') setLayout('grid');
-};
+});
 /**
  * Поворот, приближение и касание для 3D-окна. Мышь: тянуть — повернуть, колесо — приблизить.
  * Палец: один — повернуть, два — приблизить (щипок). Управляет всегда основной камерой:
@@ -243,6 +247,9 @@ async function openPhantom() {
 }
 
 async function useVolume(vol: Volume) {
+  // новый снимок (перетащили папку поверх отчёта) — отчёт прежнего закрываем, иначе в нём
+  // смешались бы снимки одного человека и имя, заметки другого
+  if (!$('reportOverlay').hidden) closeReport();
   closeCompare();
   v.setVolume(vol);
   updateStudy();
@@ -295,6 +302,7 @@ function renderCompareNames() {
 }
 
 async function openCompare(load: () => Promise<Volume>) {
+  if (!renderer.ok) return; // сравнение — только в 3D
   const prog = $('cmpProgress');
   prog.textContent = t('cmp.loading');
   try {
@@ -401,7 +409,8 @@ function runTour() {
     ], undefined, SIMPLE_TOUR);
     return;
   }
-  const in3d = () => { if (layout !== '3d') setLayout('3d'); openTab('teeth'); };
+  // без 3D (нет WebGL2, шейдер не собрался) экскурсия не переключает на пустое 3D-окно
+  const in3d = () => { if (renderer.ok && layout !== '3d') setLayout('3d'); openTab('teeth'); };
   const steps: TourStep[] = [
     { target: () => document.querySelector('[data-view="3d"]'), text: 'tour.s1', before: in3d },
     { target: () => $('jaw3d'), text: 'tour.s2', before: in3d },
@@ -1990,7 +1999,9 @@ function openReport() {
   // что видно на снимке у отмеченных зубов — врачу и пациенту в одной строке
   const seen = new Map<number, string[]>();
   for (const n of marks) { const f = findingsFor(n.fdi, n.pos); if (f?.length) seen.set(n.fdi, f.map((x) => x.kind)); }
+  const repVol = v.vol;
   const render = () => {
+    if (v.vol !== repVol) return closeReport(); // снимки отчёта — от прежнего снимка
     $('report').innerHTML = buildReport(v, shots, $<HTMLInputElement>('repName').checked, clinic, seen, new Set([...v.notes.keys()].filter(isAbsent)));
   };
   $<HTMLInputElement>('repName').onchange = render;
@@ -2019,6 +2030,9 @@ $('repPrint').onclick = () => window.print();
 window.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement).tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  // поверх открыт отчёт: клавиши просмотрщика (Delete стирает измерения, стрелки листают срезы)
+  // не должны действовать на скрытую под ним страницу
+  if (!$('reportOverlay').hidden) return;
   if (!v.vol) return;
   const k = e.key.toLowerCase();
   if (simple) {

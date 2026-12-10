@@ -51,3 +51,16 @@ export function makeNifti(dims: [number, number, number], fill: (i: number, j: n
   }
   return new Uint8Array(buf);
 }
+
+/** Демо-снимок из public/samples (sample.js: base64 NIfTI снимка и разметки зубов) */
+export async function loadSampleFile(file: string): Promise<import('../src/viewer/volume').Volume> {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { runInNewContext } = await import('node:vm');
+  const { loadNifti } = await import('../src/viewer/nifti');
+  const blob = (s: string) => new Blob([Buffer.from(s.replace(/\s+/g, ''), 'base64')]);
+  const w: Record<string, { cbct: string; teeth: string; name: string }> = {};
+  runInNewContext(readFileSync(join(__dirname, '..', 'public', 'samples', file), 'utf8'), { window: w });
+  const d = Object.values(w)[0];
+  return loadNifti(blob(d.cbct), d.name, blob(d.teeth));
+}

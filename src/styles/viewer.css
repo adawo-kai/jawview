@@ -982,17 +982,17 @@ body.has-volume .toast.on { transform: translate(-50%, 0); }
 /* Ноутбук и планшет (821–1279 px), врачебный вид: кнопки справа не помещались, и «Отчёт для врача»
    уходил за край экрана. Второстепенные кнопки — значками (подсказка в title), затем короткий
    «Отчёт» и значки вместо подписей режимов (подписи остаются для экранного диктора) */
-@media (min-width: 821px) and (max-width: 1279px) {
+@media (min-width: 820.02px) and (max-width: 1279px) {
   .topbar { gap: 12px; }
   .topbar-right { gap: 6px; }
-  #compareBtn span, #openAnother span { display: none; }
-  #compareBtn svg, #openAnother svg { margin-right: 0; }
-  #compareBtn, #openAnother { padding: 0 10px; }
+  body:not(.simple) #compareBtn span, body:not(.simple) #openAnother span { display: none; }
+  body:not(.simple) #compareBtn svg, body:not(.simple) #openAnother svg { margin-right: 0; }
+  body:not(.simple) #compareBtn, body:not(.simple) #openAnother { padding: 0 10px; }
 }
-@media (min-width: 821px) and (max-width: 1060px) {
-  #reportBtn .long { display: none; }
-  #reportBtn .short { display: inline; }
-  .layout-switch button { padding: 0 10px; }
+@media (min-width: 820.02px) and (max-width: 1060px) {
+  body:not(.simple) #reportBtn .long { display: none; }
+  body:not(.simple) #reportBtn .short { display: inline; }
+  .layout-switch button { padding: 0 9px; }
   .layout-switch button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 

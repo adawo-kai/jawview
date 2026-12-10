@@ -162,7 +162,7 @@ describe('JPEG-LS: найденный фаззингом вечный цикл',
 });
 
 describe('Испорченный заголовок кадра: понятная ошибка, а не RangeError', () => {
-  // найдено фаззингом: BitsAllocated испорчен (кадр короче, чем 4 байта на пиксель) и
+  // найдено фаззингом: BitsAllocated испорчен (0 или 65296 бит — такой выборки нет) и
   // фрагмент RLE короче своего 64-байтного заголовка
   for (const name of ['bits-mismatch-1.dcm', 'bits-mismatch-2.dcm', 'rle-short-header-1.dcm']) {
     it(name, async () => {

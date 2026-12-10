@@ -3,13 +3,10 @@
 // Зуб считается найденным верно, если ближайшая к его коронке предсказанная точка — с его номером.
 // Пороги — достигнутое качество: тест ловит, если правка алгоритма его ухудшит.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { runInNewContext } from 'node:vm';
 import { autoNumber, autoThreshold, fdiAt, fdiIndex, isUpperFdi } from '../src/viewer/autonum';
-import { loadNifti } from '../src/viewer/nifti';
 import { teethFromLabels, type ToothInfo } from '../src/viewer/sample';
 import type { Volume } from '../src/viewer/volume';
+import { loadSampleFile } from './make';
 
 describe('номера FDI ↔ место на дуге', () => {
   it('все 32 зуба: туда и обратно', () => {
@@ -32,13 +29,6 @@ describe('номера FDI ↔ место на дуге', () => {
   });
 });
 
-const blob = (s: string) => new Blob([Buffer.from(s.replace(/\s+/g, ''), 'base64')]);
-async function loadSampleFile(file: string): Promise<Volume> {
-  const w: Record<string, { cbct: string; teeth: string; name: string }> = {};
-  runInNewContext(readFileSync(join(__dirname, '..', 'public', 'samples', file), 'utf8'), { window: w });
-  const d = Object.values(w)[0];
-  return loadNifti(blob(d.cbct), d.name, blob(d.teeth));
-}
 
 interface Case { v: Volume; teeth: Map<number, ToothInfo>; zOcc: number; thr: number }
 const cases: Record<string, Case> = {};

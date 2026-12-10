@@ -160,10 +160,15 @@ export async function encodeWebm(canvas: HTMLCanvasElement, paint: (p: number) =
     },
     error: (e) => { failed = e; },
   });
+  const cancelled = () => new DOMException('Recording cancelled', 'AbortError');
+  // «Стоп» закрывает кодировщик сразу: очередь кадров выбрасывается, а ожидающий flush()
+  // отклоняется — иначе отмена на последнем кадре ждала бы всю очередь (без видеокарты — до минуты)
+  const onAbort = () => { if (enc.state !== 'closed') enc.close(); };
+  o.signal?.addEventListener('abort', onAbort, { once: true });
   try {
     enc.configure({ codec: o.codec.codec, width, height, bitrate: 8_000_000, framerate: o.fps });
     for (let i = 0; i < n; i++) {
-      if (o.signal?.aborted) throw new DOMException('Recording cancelled', 'AbortError');
+      if (o.signal?.aborted) throw cancelled();
       if (failed) throw failed;
       paint(i / n);
       const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / o.fps), duration: Math.round(1e6 / o.fps) });
@@ -174,10 +179,12 @@ export async function encodeWebm(canvas: HTMLCanvasElement, paint: (p: number) =
       // очередь). Без видеокарты кадр кодируется ~10 с, и отмена ждала бы всю очередь — до минуты
       while (enc.encodeQueueSize > 4 && !failed && !o.signal?.aborted) await new Promise((r) => setTimeout(r, 4));
     }
-    await enc.flush();
+    if (o.signal?.aborted) throw cancelled();
+    try { await enc.flush(); } catch (e) { throw o.signal?.aborted ? cancelled() : e; }
     if (failed) throw failed;
-    if (o.signal?.aborted) throw new DOMException('Recording cancelled', 'AbortError'); // «Стоп» на последнем кадре
+    if (o.signal?.aborted) throw cancelled(); // «Стоп» на последнем кадре
   } finally {
+    o.signal?.removeEventListener('abort', onAbort);
     if (enc.state !== 'closed') enc.close();
   }
   frames.sort((a, b) => a.ts - b.ts);
