@@ -56,7 +56,7 @@ export function buildReport(
     <div class="r-brand"><span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span></div>
     ${clinic ? `<div class="r-clinic">${clinic.logo ? `<img src="${clinic.logo}" alt=""/>` : ''}<div><b>${esc(clinic.name)}</b>${clinic.contact ? `<span>${esc(clinic.contact)}</span>` : ''}</div></div>` : ''}
     <div class="r-title">
-      <h1>${t('report.title')}</h1>
+      <h1 id="repTitle">${t('report.title')}</h1>
       <p>${t('report.made')} ${today}</p>
       <p class="r-for">${t('report.for')}</p>
     </div>

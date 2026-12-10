@@ -1142,7 +1142,9 @@ function updateLabels() {
   if (key !== labelKey) {
     labelKey = key;
     const sel = (fdi: number) => selActive && fdi === selFdi;
-    labelsEl.innerHTML = list.map((x) => `<button type="button" data-fdi="${x.fdi}" data-st="${v.notes.get(x.fdi)?.status ?? ''}" class="${simple ? (sel(x.fdi) ? 'name' : 'dot') : ''} ${isUpperFdi(x.fdi) ? 'up' : 'down'}">${simple ? (sel(x.fdi) ? escapeHtml(toothPlain(x.fdi)) : '') : x.fdi}</button>`).join('')
+    // в подробном виде номера на модели дублируют схему зубов справа: с клавиатуры (Tab) туда
+    // ведёт схема, по порядку, а не 28 ярлыков вразброс по экрану
+    labelsEl.innerHTML = list.map((x) => `<button type="button"${simple ? '' : ' tabindex="-1"'} data-fdi="${x.fdi}" data-st="${v.notes.get(x.fdi)?.status ?? ''}" class="${simple ? (sel(x.fdi) ? 'name' : 'dot') : ''} ${isUpperFdi(x.fdi) ? 'up' : 'down'}">${simple ? (sel(x.fdi) ? escapeHtml(toothPlain(x.fdi)) : '') : x.fdi}</button>`).join('')
       + (selActive ? (selFind ?? []).map((fd) => `<span class="callout" data-kind="${fd.kind}" hidden>${t(`f.${fd.kind}.s`)}</span>`).join('') : '');
     $$('button', labelsEl).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); selectTooth(Number(b.dataset.fdi)); }));
   }
@@ -1244,6 +1246,9 @@ function toothShape(fdi: number, upper: boolean) {
 
 function renderChart() {
   const el = $('toothChart');
+  // схема перерисовывается целиком: зуб, на котором стоял фокус (выбор с клавиатуры), получает его снова
+  const focusFdi = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.fdi : undefined;
+  queueMicrotask(() => { if (focusFdi) el.querySelector<HTMLElement>(`.tooth[data-fdi="${focusFdi}"]`)?.focus({ preventScroll: true }); });
   const row = (list: number[], upper: boolean) =>
     `<div class="tooth-row ${upper ? 'up' : 'down'}${jaw !== 'both' && (jaw === 'upper') !== upper ? ' dim' : ''}">${list
       .map((fdi, i) => {
@@ -1985,8 +1990,20 @@ function openReport() {
   render();
   $('reportOverlay').hidden = false;
   document.body.classList.add('report-open');
+  // окно поверх всего: страница под ним недоступна с клавиатуры и для экранного диктора,
+  // фокус — на главном действии; после закрытия возвращается туда, откуда открыли
+  repOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  $('app').inert = true;
+  $('repPrint').focus();
 }
-function closeReport() { $('reportOverlay').hidden = true; document.body.classList.remove('report-open'); }
+let repOpener: HTMLElement | null = null;
+function closeReport() {
+  $('reportOverlay').hidden = true;
+  document.body.classList.remove('report-open');
+  $('app').inert = false;
+  repOpener?.focus();
+  repOpener = null;
+}
 $('repClose').onclick = closeReport;
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('reportOverlay').hidden) { e.stopImmediatePropagation(); closeReport(); } }, true);
 $('repPrint').onclick = () => window.print();
