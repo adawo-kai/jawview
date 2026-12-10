@@ -1,7 +1,7 @@
 {
-  "name": "tish-3d",
+  "name": "jawview",
   "version": "1.0.0",
-  "description": "",
+  "description": "Privacy-first browser viewer for dental CBCT scans",
   "scripts": {
     "dev": "vite",
     "build": "vite build && vite build -c vite.offline.config.ts",
