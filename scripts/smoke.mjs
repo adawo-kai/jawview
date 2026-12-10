@@ -94,6 +94,26 @@ for (const id of ['1', '2']) {
   });
 }
 
+await check('просмотрщик на телефоне (390 px): все виды без прокрутки вбок, кнопки панели на экране', async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => { localStorage.setItem('tish:tour:v1', '1'); localStorage.setItem('tish:tour:simple:v1', '1'); });
+  await page.goto(`${BASE}/viewer.html?demo=2`);
+  await hasVolume(page, 120_000);
+  const dockInside = () => page.evaluate(() => [...document.querySelectorAll('#dock3d button')].filter((b) => b.offsetParent)
+    .every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }));
+  await noOverflow(page);
+  if (!(await dockInside())) throw new Error('простой вид: кнопки панели 3D выходят за экран');
+  await page.click('#modeBtn');
+  await page.waitForTimeout(500);
+  await noOverflow(page);
+  if (!(await dockInside())) throw new Error('врачебный вид: кнопки панели 3D выходят за экран');
+  for (const lay of ['grid', 'pano']) {
+    await page.click(`.layout-switch button[data-layout="${lay}"]`);
+    await page.waitForTimeout(500);
+    await noOverflow(page);
+  }
+});
+
 await check('запись видео вращения: идёт и отменяется без файла', async (page) => {
   await page.addInitScript(() => { localStorage.setItem('tish:tour:v1', '1'); localStorage.setItem('tish:tour:simple:v1', '1'); }); // подсказки первого входа закрывают панель
   await page.goto(`${BASE}/viewer.html?demo=2`);

@@ -503,7 +503,7 @@ input[type='range'] { accent-color: var(--sun); width: 100%; height: 18px; margi
   .dock-views button { padding: 0 8px; }
 }
 @media (max-width: 820px) {
-  .app, body[data-layout='3d'] .app { grid-template-columns: 1fr; }
+  .app, body[data-layout='3d'] .app { grid-template-columns: minmax(0, 1fr); } /* minmax: длинная строка внутри не раздвигает экран */
   body[data-layout='3d'] .toolbar { display: none; }
   .toolbar button { width: auto; min-width: 54px; }
   .toolbar .sep { width: 1px; height: 28px; }
@@ -515,6 +515,8 @@ input[type='range'] { accent-color: var(--sun); width: 100%; height: 18px; margi
 /* Телефон: режимы — отдельной строкой во всю ширину и с подписями */
 @media (max-width: 820px) {
   .app { grid-template-rows: auto auto 1fr 44vh 30px; }
+  /* срезы и панорама: снимкам нужно больше высоты, панель ниже прокручивается */
+  body:not(.simple)[data-layout='grid'].has-volume .app, body:not(.simple)[data-layout='pano'].has-volume .app { grid-template-rows: auto auto 1fr 36vh 30px; }
   body:not(.has-volume) .app { grid-template-rows: auto 1fr 30px; }
   .topbar { flex-wrap: wrap; gap: 8px 10px; padding: 8px 10px; min-height: 52px; }
   .layout-switch { order: 3; flex: 1 1 100%; margin: 0; }
@@ -630,6 +632,21 @@ body.touch .dock3d { max-width: calc(100% - 16px); }
   .dock-views { gap: 0; }
   .dock-sep { display: none; }
   .dock3d button { height: 30px; padding: 0 5px; font-size: 11.5px; gap: 0; }
+  /* врачебный вид: виды — первой строкой, действия — второй; ничего не обрезается */
+  body:not(.simple) .dock3d { flex-wrap: wrap; row-gap: 2px; overflow: visible; }
+  body:not(.simple) .dock-views { flex: 1 1 100%; justify-content: center; }
+  /* сравнение двух снимков рядом на телефоне не помещается */
+  #compareBtn { display: none; }
+  .mode-btn { padding: 0 10px; }
+  /* панорама на телефоне: сама панорама — во всю ширину сверху, срез и поперечные — под ней */
+  .layout-pano { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: 1.1fr 1fr; grid-template-areas: 'pano pano' 'ax cross'; }
+  .pano-controls { left: 8px; right: 8px; bottom: 6px; gap: 4px 8px; font-size: 11.5px; flex-wrap: nowrap; }
+  .pano-controls label { gap: 5px; min-width: 0; }
+  .pano-controls label span { display: none; }
+  .pano-controls input[type='range'] { width: auto; flex: 1; min-width: 60px; }
+  .pano-controls .btn { flex: none; height: 28px; padding: 0 8px; font-size: 11.5px; }
+  .pano-controls label { flex: 1; }
+  .cross-strip { inset: 30px 4px 4px; gap: 3px; }
 }
 
 /* Клиника: значок в шапке, приветствие на старте, подсказка для флешки */
@@ -682,7 +699,12 @@ body.simple .dock3d svg { width: 19px; height: 19px; }
 body.simple .hint3d { font-size: 13.5px; padding: 8px 14px; color: #d0dde2; }
 .dock3d button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 820px) { body.simple .dock3d span { display: inline; } body.simple .dock3d button { padding: 0 12px; font-size: 13px; } }
-@media (max-width: 520px) { body.simple .dock3d { width: auto; } body.simple .dock3d button { height: 38px; padding: 0 9px; font-size: 12.5px; gap: 5px; } }
+/* телефон: кнопки панели — равные столбцы во всю ширину, значок над подписью (ничего не обрезается) */
+@media (max-width: 520px) {
+  body.simple .dock3d { left: 8px; right: 8px; width: auto; max-width: none; transform: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 5px; overflow: visible; }
+  body.simple .dock3d button { height: auto; min-height: 54px; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 3px; font-size: 11.5px; line-height: 1.15; white-space: normal; text-align: center; }
+  body.simple .dock3d svg { width: 18px; height: 18px; flex: none; }
+}
 
 /* Имя выбранного зуба поверх 3D */
 .tooth-labels.named button { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 13px; line-height: 26px; white-space: nowrap; transform: translate(-50%, -150%); box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }

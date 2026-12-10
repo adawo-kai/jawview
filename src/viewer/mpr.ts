@@ -340,12 +340,39 @@ export class SliceView {
     const c = this.canvas;
     let drag: { kind: 'tool' | 'wl' | 'pan' | 'cursor'; x: number; y: number; wl0?: { center: number; width: number } } | null = null;
 
+    // Пальцы: один — как мышь (выбранный инструмент), два — щипок приближает, движение сдвигает.
+    // Если второй палец пришёл сразу после первого, действие первого (точка дуги, угла) отменяется.
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch: { d0: number; zoom0: number; anchor: Pt } | null = null;
+    let undo: { fn: () => void; t: number } | null = null;
+    const mid = () => {
+      const a = [...touches.values()].slice(0, 2);
+      return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
+    };
+
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('pointerdown', (e) => {
       if (!this.v.vol) return;
       c.setPointerCapture(e.pointerId);
       const r = c.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x, y });
+        if (touches.size >= 2) {
+          if (touches.size === 2) {
+            if (undo && performance.now() - undo.t < 400) undo.fn();
+            undo = null;
+            drag = null;
+            this.dragArch = -1;
+            if (this.draft?.type === 'ruler') this.draft = null;
+            const m = mid();
+            pinch = { d0: Math.max(1, m.d), zoom0: this.zoom, anchor: this.toPlane(m.x, m.y) };
+            this.request();
+          }
+          return;
+        }
+      }
+      undo = null;
       const p = this.toPlane(x, y);
       const tool = this.v.tool;
       if (e.button === 2 || (e.button === 0 && tool === 'wl')) {
@@ -366,17 +393,25 @@ export class SliceView {
         if (!this.draft || this.draft.type !== 'angle') this.draft = { type: 'angle', pts: [] };
         this.draft.pts.push(p);
         if (this.draft.pts.length === 3) this.commit();
+        else if (e.pointerType === 'touch') {
+          const d = this.draft;
+          undo = { t: performance.now(), fn: () => { if (this.draft === d) { d.pts.pop(); if (!d.pts.length) this.draft = null; } } };
+        }
         this.request();
         return;
       }
       if (tool === 'arch' && this.plane === 'axial') {
+        const near = e.pointerType === 'touch' ? 20 : 9; // палец толще курсора
         const hit = this.v.arch.findIndex((q) => {
           const [sx, sy] = this.toScreen(q);
-          return Math.hypot(sx - x, sy - y) < 9;
+          return Math.hypot(sx - x, sy - y) < near;
         });
         if (hit >= 0) { this.dragArch = hit; drag = { kind: 'tool', x, y }; return; }
         this.insertArchPoint(p);
         this.dragArch = -1;
+        if (e.pointerType === 'touch') {
+          undo = { t: performance.now(), fn: () => { const i = this.v.arch.indexOf(p); if (i >= 0) { this.v.arch.splice(i, 1); this.v.emit('arch'); } } };
+        }
         return;
       }
       drag = { kind: 'cursor', x, y };
@@ -386,6 +421,19 @@ export class SliceView {
       if (!this.v.vol) return;
       const r = c.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
+      if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+        touches.set(e.pointerId, { x, y });
+        if (pinch) {
+          if (touches.size < 2) return;
+          const m = mid();
+          this.zoom = Math.max(0.5, Math.min(16, (pinch.zoom0 * m.d) / pinch.d0));
+          const after = this.toScreen(pinch.anchor); // точка между пальцами остаётся под пальцами
+          this.panX += m.x - after[0];
+          this.panY += m.y - after[1];
+          this.request();
+          return;
+        }
+      }
       const p = this.toPlane(x, y);
       // зонд: значение под курсором
       const w = this.toWorld(p);
@@ -416,6 +464,10 @@ export class SliceView {
       }
     });
     const end = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        touches.delete(e.pointerId);
+        if (pinch) { if (!touches.size) pinch = null; drag = null; return; } // после щипка оставшийся палец ничего не рисует
+      }
       if (drag?.kind === 'tool' && this.v.tool === 'ruler' && this.draft) {
         const r = c.getBoundingClientRect();
         this.draft.pts.push(this.toPlane(e.clientX - r.left, e.clientY - r.top));
