@@ -71,11 +71,11 @@ export function muxWebm(frames: EncodedFrame[], t: WebmTrack): Uint8Array {
   const frameMs = 1000 / t.fps;
 
   // кластеры
-  const clusters: { ts: number; bytes: Uint8Array }[] = [];
-  let cur: { ts: number; blocks: Uint8Array[] } | null = null;
-  const flush = () => { if (cur) clusters.push({ ts: cur.ts, bytes: el(0x1f43b675, uint(0xe7, cur.ts), ...cur.blocks) }); };
+  const clusters: { ts: number; key: boolean; bytes: Uint8Array }[] = [];
+  let cur: { ts: number; key: boolean; blocks: Uint8Array[] } | null = null;
+  const flush = () => { if (cur) clusters.push({ ts: cur.ts, key: cur.key, bytes: el(0x1f43b675, uint(0xe7, cur.ts), ...cur.blocks) }); };
   for (const f of frames) {
-    if (!cur || f.key || f.ts - cur.ts > 30_000) { flush(); cur = { ts: f.ts, blocks: [] }; }
+    if (!cur || f.key || f.ts - cur.ts > 30_000) { flush(); cur = { ts: f.ts, key: f.key, blocks: [] }; }
     const rel = f.ts - cur.ts;
     const head = Uint8Array.from([0x81, (rel >> 8) & 0xff, rel & 0xff, f.key ? 0x80 : 0x00]); // дорожка 1, время, флаги
     cur.blocks.push(el(0xa3, head, f.data));
@@ -98,11 +98,12 @@ export function muxWebm(frames: EncodedFrame[], t: WebmTrack): Uint8Array {
     uint(0x23e383, Math.round(1e9 / t.fps)), // DefaultDuration, нс
     el(0xe0, uint(0xb0, t.width), uint(0xba, t.height)),
   ));
-  // Cues стоят перед кластерами; поля фиксированной длины, поэтому размер известен до позиций
-  const cues = (pos: number[]) => el(0x1c53bb6b, ...clusters.map((c, i) => el(0xbb,
+  // Cues стоят перед кластерами; поля фиксированной длины, поэтому размер известен до позиций.
+  // Точки перемотки — только кластеры, которые начинаются с ключевого кадра
+  const cues = (pos: number[]) => el(0x1c53bb6b, ...clusters.flatMap((c, i) => c.key ? [el(0xbb,
     uint(0xb3, c.ts, 8),
     el(0xb7, uint(0xf7, 1), uint(0xf1, pos[i], 8)),
-  )));
+  )] : []));
   const first = info.length + tracks.length + cues(clusters.map(() => 0)).length;
   const pos: number[] = [];
   for (let i = 0, o = first; i < clusters.length; o += clusters[i].bytes.length, i++) pos.push(o);
@@ -121,7 +122,7 @@ export interface WebmCodec { codec: string; codecId: WebmTrack['codecId'] }
 /** Какой кодек WebM браузер умеет кодировать в таком размере (null — WebCodecs нет) */
 export async function pickWebmCodec(width: number, height: number, fps: number): Promise<WebmCodec | null> {
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
-  const opts: [string, WebmCodec['codecId']][] = [['vp09.00.10.08', 'V_VP9'], ['vp8', 'V_VP8']];
+  const opts: [string, WebmCodec['codecId']][] = [['vp09.00.40.08', 'V_VP9'], ['vp8', 'V_VP8']]; // VP9 profile 0, level 4 (до 2048×1088), 8 бит
   for (const [codec, codecId] of opts) {
     try {
       const s = await VideoEncoder.isConfigSupported({ codec, width, height, bitrate: 8_000_000, framerate: fps });
@@ -166,6 +167,7 @@ export async function encodeWebm(canvas: HTMLCanvasElement, paint: (p: number) =
     }
     await enc.flush();
     if (failed) throw failed;
+    if (o.signal?.aborted) throw new DOMException('Recording cancelled', 'AbortError'); // «Стоп» на последнем кадре
   } finally {
     if (enc.state !== 'closed') enc.close();
   }

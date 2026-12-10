@@ -794,11 +794,13 @@ function recLabel(p: number | null) {
     sp.dataset.i18n = '3d.record';
     sp.textContent = t('3d.record');
     recBtn.title = t('3d.recordTitle');
+    recBtn.setAttribute('aria-label', recBtn.title);
     recBtn.setAttribute('aria-pressed', 'false');
   } else {
     delete sp.dataset.i18n; // проценты обновляются сами, перевод их не трогает
     sp.textContent = t('3d.recording', { p: String(Math.round(p * 100)) });
     recBtn.title = t('3d.recordCancel');
+    recBtn.setAttribute('aria-label', recBtn.title);
     recBtn.setAttribute('aria-pressed', 'true');
   }
 }
@@ -828,7 +830,7 @@ recBtn.onclick = async () => {
   } finally {
     recAbort = null;
     recLabel(null);
-    if (wasRotating) setRotate(true);
+    setRotate(wasRotating); // кнопку «Вращать» могли нажать во время записи — возвращаем как было
   }
 };
 $('reset3d').onclick = () => {

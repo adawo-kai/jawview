@@ -125,5 +125,8 @@ describe('muxWebm', () => {
     const tt = children(out, 0, out.length);
     const s2 = children(out, tt[1].dataStart, tt[1].end);
     expect(s2.filter((n) => n.id === 0x1f43b675).length).toBeGreaterThan(2);
+    // перемотка — только на ключевой кадр: точка Cues одна, на первом кластере
+    const cues = s2.find((n) => n.id === 0x1c53bb6b)!;
+    expect(children(out, cues.dataStart, cues.end).length).toBe(1);
   });
 });
