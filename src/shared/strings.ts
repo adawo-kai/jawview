@@ -512,6 +512,8 @@ export const STRINGS: Record<string, Entry> = {
 
   // ---------------- Лендинг ----------------
   'l.docTitle': e('Jawview — жаактын 3D сүрөтүн браузерде ачыңыз', 'Jawview — откройте 3D-снимок челюсти в браузере', 'Jawview — open your 3D jaw scan in the browser'),
+  // ссылка «к содержанию» для клавиатуры и экранного диктора (видна только в фокусе)
+  'l.skip': e('Негизги мазмунга өтүү', 'Перейти к содержанию', 'Skip to content'),
   'l.nav.how': e('Кантип ачуу', 'Как открыть', 'How to open'),
   'l.nav.features': e('Мүмкүнчүлүктөр', 'Возможности', 'Features'),
   'l.nav.privacy': e('Купуялык', 'Приватность', 'Privacy'),
