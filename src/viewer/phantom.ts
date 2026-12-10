@@ -15,7 +15,7 @@ const smooth = (e0: number, e1: number, x: number) => {
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export type ToothState = 'ok' | 'filling' | 'rootcanal' | 'crown' | 'implant' | 'missing';
-// FDI-номер → состояние в фантоме (история Rosson — лечение каналов, у нас это зуб 36)
+// FDI-номер → состояние в фантоме (лечение каналов — зуб 36)
 export const PHANTOM_TEETH: Record<number, ToothState> = {
   36: 'rootcanal', 46: 'filling', 16: 'filling', 26: 'crown', 47: 'implant', 18: 'missing', 38: 'missing', 28: 'missing',
 };

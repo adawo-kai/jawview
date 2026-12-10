@@ -14,6 +14,8 @@ if (!inDir || !outDir) {
 }
 const F = Number(fArg ?? 1.5);
 const Q = Number(qArg ?? 2);
+// NO_METAL=1: металл (255 от mark-metal.mjs) приравнять к эмали — для лендинга, где золото и ореолы вокруг коронок только шумят
+const CAP = process.env.NO_METAL ? 248 : 255;
 
 function read(file) {
   const b = zlib.gunzipSync(fs.readFileSync(path.join(inDir, file)));
@@ -42,7 +44,7 @@ for (let k = 0; k < oz; k++) {
       votes.clear();
       for (let kk = k0; kk < k1; kk++) for (let jj = j0; jj < j1; jj++) for (let ii = i0; ii < i1; ii++) {
         const p = ii + nx * (jj + ny * kk);
-        s += img.data[p]; c++;
+        s += Math.min(CAP, img.data[p]); c++;
         const l = lab.data[p];
         votes.set(l, (votes.get(l) ?? 0) + 1);
       }

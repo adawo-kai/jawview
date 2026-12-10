@@ -126,7 +126,8 @@ function erode(src) {
 }
 let best = null;
 let cur = tooth;
-for (let e = 1; e <= 12; e++) {
+const EMAX = Number(process.env.EROSION_MAX ?? 12);
+for (let e = 1; e <= EMAX; e++) {
   cur = erode(cur);
   const c = components(cur, [nx, ny, nz], 300);
   console.log(`erosion ${e}: ${c.count} parts`);
@@ -296,6 +297,6 @@ writeNifti(path.join(outDir, 'cbct.nii.gz'), vol8, false);
 writeNifti(path.join(outDir, 'teeth.nii.gz'), ids, true);
 fs.writeFileSync(path.join(outDir, 'teeth.json'), JSON.stringify({
   spacingEstimated: OSP,
-  source: 'STS-3D-Tooth (Integrity_L_001), CC BY 4.0, Wang et al., Scientific Data 12, 117 (2025)',
+  source: `STS-3D-Tooth (${process.env.SAMPLE_ID ?? 'Integrity_L_001'}), CC BY 4.0, Wang et al., Scientific Data 12, 117 (2025)`,
   teeth: teeth.map((t) => ({ fdi: t.fdi, voxels: t.n })).sort((a, b) => a.fdi - b.fdi),
 }, null, 1));

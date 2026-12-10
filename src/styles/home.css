@@ -98,7 +98,7 @@
 .pano-card { position: absolute; z-index: 3; left: 50%; top: 64%; width: min(1040px, 84vw); margin: 0; transform: translate(-50%, -50%) scale(calc(.94 + var(--pano, 0) * .06));
   border-radius: 18px; overflow: hidden; background: #000; border: 1px solid var(--line-d); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .8);
   clip-path: inset(0 calc((1 - var(--pano, 0)) * 100%) 0 0 round 18px); opacity: calc(var(--pano, 0) * 4); pointer-events: none; }
-.pano-card canvas { width: 100%; aspect-ratio: 3.1; }
+.pano-card img { display: block; width: 100%; height: auto; aspect-ratio: 3.1; object-fit: cover; object-position: 50% 48%; }
 .pano-card figcaption { position: absolute; left: 14px; bottom: 12px; font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(0, 0, 0, .55); padding: 4px 10px; border-radius: 999px; }
 .dot-pano { background: var(--measure); }
 
@@ -171,15 +171,11 @@
 
 /* ---------- История: слова загораются ---------- */
 .story { background: var(--night); padding: clamp(110px, 14vw, 200px) 0; }
-.quote { margin: 0; }
-.quote p { font-family: var(--font-display); font-weight: 500; font-size: clamp(26px, 3.6vw, 54px); line-height: 1.18; letter-spacing: -.012em; max-width: 24ch; color: var(--bone); }
+.quote { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: clamp(26px, 3.6vw, 54px); line-height: 1.18; letter-spacing: -.012em; max-width: 24ch; color: var(--bone); }
 [data-words] .wd { opacity: .16; transition: opacity .25s; }
 [data-words] .wd.lit { opacity: 1; }
-.quote footer { margin-top: 30px; }
-.quote a { color: var(--sun); font-weight: 560; text-underline-offset: 4px; }
 .story-text { margin: clamp(64px, 8vw, 110px) 0 0 auto; max-width: 640px; display: grid; gap: 16px; color: var(--mist); }
 .story-text h2 { color: var(--bone); font-size: clamp(24px, 2.4vw, 34px); line-height: 1.15; margin-bottom: 6px; }
-.story-text .aside { font-size: 14px; color: var(--mist-2); }
 
 /* ---------- Приватность ---------- */
 .privacy { background: var(--graphite); padding: clamp(96px, 12vw, 170px) 0; border-top: 1px solid var(--line-d); }

@@ -6,7 +6,7 @@ import { initI18n, onLang, t } from '../shared/i18n';
 import { initPwa } from '../shared/pwa';
 import { makePhantom } from '../viewer/phantom';
 import { VolumeRenderer, anchors } from '../viewer/render3d';
-import { buildPanorama } from '../viewer/panorama';
+import panoUrl from './pano.jpg'; // scripts/make-pano.mjs, снимок 010 в полном разрешении
 import { loadSample, SAMPLE_LITE, teethFromLabels, archFromTeeth, type ToothInfo } from '../viewer/sample';
 import type { Plane, Volume } from '../viewer/volume';
 
@@ -133,31 +133,6 @@ function paintSlice(c: HTMLCanvasElement, vol: Volume, plane: Plane, coord: numb
   ctx.drawImage(off, (W - mmW * s) / 2, (H - mmH * s) / 2, mmW * s, mmH * s);
 }
 
-function paintPanorama(c: HTMLCanvasElement, sc: Scene) {
-  const p = buildPanorama(sc.vol, sc.arch, sc.real ? 10 : 16);
-  if (!p) return;
-  const img = new ImageData(p.w, p.h);
-  const out = new Uint32Array(img.data.buffer);
-  const lo = WL.center - WL.width / 2, k = 255 / WL.width;
-  for (let i = 0; i < p.values.length; i++) {
-    let g = (p.values[i] - lo) * k;
-    g = g < 0 ? 0 : g > 255 ? 255 : g | 0;
-    out[i] = 0xff000000 | (g << 16) | (g << 8) | g;
-  }
-  const off = document.createElement('canvas');
-  off.width = p.w; off.height = p.h;
-  off.getContext('2d')!.putImageData(img, 0, 0);
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  const W = c.clientWidth, H = c.clientHeight;
-  if (!W || !H) return;
-  c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
-  const ctx = c.getContext('2d')!;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const mmW = p.w * p.step, mmH = p.h * p.sz;
-  const s = W / mmW;
-  ctx.drawImage(off, 0, H / 2 - (mmH - sc.zOcc) * s, mmW * s, mmH * s);
-}
-
 // ---------- Сцена, которой управляет прокрутка ----------
 // Отрезки прокрутки: 0 — первый экран, 1 — срезы, 2 — рот, 3 — имена зубов, 4 — панорама
 const SEG = [0, 0.12, 0.42, 0.6, 0.82, 1];
@@ -233,8 +208,7 @@ async function start() {
 
   $('heroLoading').hidden = true;
   document.body.classList.add('ready');
-  const pano = $<HTMLCanvasElement>('panoCv');
-  paintPanorama(pano, sc);
+  $<HTMLImageElement>('panoImg').src = panoUrl;
   const sliceCv = $<HTMLCanvasElement>('sliceCv');
 
   // перетаскивание поворачивает модель поверх прокрутки (вертикальный жест остаётся прокруткой)
@@ -361,7 +335,7 @@ async function start() {
   requestAnimationFrame(frame);
 
   let rt = 0;
-  addEventListener('resize', () => { clearTimeout(rt); rt = window.setTimeout(() => { paintPanorama(pano, sc); lastSliceZ = -1; }, 150); });
+  addEventListener('resize', () => { clearTimeout(rt); rt = window.setTimeout(() => { lastSliceZ = -1; }, 150); });
 }
 
 // ---------- Прокрутка: линия шагов и слова цитаты ----------

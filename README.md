@@ -108,9 +108,10 @@ node scripts/make-test-dicom.mjs testdata/multiframe multiframe # один мн�
 node --max-old-space-size=8000 scripts/make-sample.mjs Integrity_L_010_Image.nii.gz Integrity_L_010_Mask.nii.gz out-010/
 node scripts/mark-metal.mjs out-010/
 node scripts/pack-sample.mjs out-010/ public/samples/sts-int-010/sample.js "STS-3D-Tooth Integrity_L_010" __tishSample010
-# облегчённая копия снимка 1 для лендинга
-node scripts/make-lite.mjs out-001/ lite/ 1.5 2
-node scripts/pack-sample.mjs lite/ public/samples/sts-int-001/lite.js "STS-3D-Tooth Integrity_L_001" __tishSampleLite
+# лендинг: облегчённая копия снимка 010 и панорама в полном разрешении
+NO_METAL=1 node scripts/make-lite.mjs out-010/ lite/ 1.3 2   # металл приравнен к эмали
+node --max-old-space-size=8000 scripts/make-pano.mjs Integrity_L_010_Image.nii.gz Integrity_L_010_Mask.nii.gz pano.pgm 0.25   # панорама лендинга → src/landing/pano.jpg
+node scripts/pack-sample.mjs lite/ public/samples/sts-int-010/lite.js "STS-3D-Tooth Integrity_L_010 (lite)" __tishSampleLite010
 ```
 
 Снимок лежит в `sample.js` (base64), а не в `.nii.gz`: так его можно подключить тегом `<script>`, и CSP остаётся с `connect-src 'none'`. В офлайн-файл снимок не входит, там демо — синтетическая модель.
@@ -127,4 +128,3 @@ node scripts/pack-sample.mjs lite/ public/samples/sts-int-001/lite.js "STS-3D-To
 
 - Демо-снимки: набор **STS-3D-Tooth**. Wang et al., «A multi-modal dental dataset for semi-supervised deep learning image segmentation», *Scientific Data* 12, 117 (2025), doi:10.1038/s41597-024-04306-9. Лицензия CC BY 4.0.
 - Шрифты: Golos Text и Unbounded (SIL Open Font License), через fontsource.
-- Идея: история Paolo Rosson, который сделал себе просмотрщик своего КЛКТ с Claude Code (см. `TZ.md`).

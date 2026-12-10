@@ -12,7 +12,8 @@ export const SAMPLES: Record<string, SampleRef> = {
   '2': { id: '2', src: './samples/sts-int-010/sample.js', global: '__tishSample010' },
 };
 export const SAMPLE_FULL = SAMPLES['1'];
-export const SAMPLE_LITE: SampleRef = { id: '1', src: './samples/sts-int-001/lite.js', global: '__tishSampleLite' };
+/** Лендинг: облегчённая копия снимка 010 — в нём на месте все зубы, кроме одного дальнего моляра */
+export const SAMPLE_LITE: SampleRef = { id: '2', src: './samples/sts-int-010/lite.js', global: '__tishSampleLite010' };
 
 function loadScript(src: string, global: string): Promise<SampleData> {
   const w = window as unknown as Record<string, SampleData | undefined>;

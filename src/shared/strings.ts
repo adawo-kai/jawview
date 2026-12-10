@@ -556,20 +556,22 @@ export const STRINGS: Record<string, Entry> = {
   'l.film.sagittal': e('Сагиталдык', 'Сагиттальный', 'Sagittal'),
   'l.film.drag': e('Айландыруу үчүн тартыңыз', 'Потяните, чтобы повернуть', 'Drag to rotate'),
 
-  'l.story.title': e('Баары бир посттон башталган', 'Всё началось с одного поста', 'It started with one post'),
+  'l.story.title': e('Кыргызстан үчүн жасалган', 'Сделано для Кыргызстана', 'Made for Kyrgyzstan'),
   'l.story.p1': e(
-    '2026-жылдын жайында Паоло Россон канал дарылоонун алдында жаагынын 3D сүрөтүн тарткан. Тиш дарыгери 800 DICOM файлын атайын программасыз ачуу мүмкүн эмес экенин айткан. Паоло Claude Code’дон көрүүчү программа жазып берүүнү суранган, жана анын айтымында, бир нече суроодон кийин анын программасы сүрөттү дарыгердин экранындагыдан да жакшы көрсөткөн.',
-    'Летом 2026 года Паоло Россон перед лечением каналов сделал 3D-снимок челюсти. Стоматолог сказал, что 800 файлов DICOM без специальной программы не открыть. Паоло попросил Claude Code написать просмотрщик и, по его словам, через пару запросов получил программу, которая показывала снимок лучше, чем экран врача.',
-    'In the summer of 2026, Paolo Rosson had a 3D scan of his jaw before a root canal. His dentist said the 800 DICOM files couldn’t be opened without special software. Paolo asked Claude Code to write a viewer and, in his words, a couple of prompts later he had one that looked better than the screen in the dentist’s office.',
+    'Клиника КЛКТны дискке же флешкага жазып берет, бирок аны ачуучу программа көбүнчө иштебейт: Mac’та, ноутбукта, орнотууга уруксат жок компьютерде. Jawview — браузердеги жөнөкөй барак, ага эч нерсе орнотуунун кереги жок.',
+    'Клиника записывает КЛКТ на диск или флешку, но программа для просмотра часто не запускается: на Mac, на ноутбуке, на компьютере без прав на установку. Jawview — обычная страница в браузере, ей ничего устанавливать не нужно.',
+    'Clinics hand out CBCT scans on a disc or a USB stick, but the viewer that comes with them often won’t run: on a Mac, on a laptop, on a computer where you can’t install anything. Jawview is a plain page in your browser, with nothing to install.',
   ),
   'l.story.p2': e(
-    'Биз ушундай куралды Кыргызстан үчүн жасадык: кыргыз, орус жана англис тилдеринде, панорама, тиштердин картасы жана дарыгер үчүн отчёт менен. Бишкекте да, Ошто да, интернет начар жерде да иштейт.',
-    'Мы сделали такой инструмент для Кыргызстана: на кыргызском, русском и английском, с панорамой, картой зубов и отчётом для врача. Он работает и в Бишкеке, и в Оше, и там, где интернет слабый.',
-    'We built the same kind of tool for Kyrgyzstan: in Kyrgyz, Russian and English, with a panorama, a tooth chart and a report for your dentist. It works in Bishkek, in Osh, and wherever the internet is weak.',
+    'Кыргыз, орус жана англис тилдеринде, панорама, тиштердин картасы жана дарыгер үчүн отчёт менен. Бишкекте да, Ошто да, интернет начар жерде да иштейт.',
+    'На кыргызском, русском и английском, с панорамой, картой зубов и отчётом для врача. Работает и в Бишкеке, и в Оше, и там, где интернет слабый.',
+    'In Kyrgyz, Russian and English, with a panorama, a tooth chart and a report for your dentist. It works in Bishkek, in Osh, and wherever the internet is weak.',
   ),
-  'l.story.quote': e('«Канал дарылоонун алдында жаагымдын 3D рентгенин тартышты. Чийки маалыматты ача албайсың, атайын программа керек дешти. 800 DICOM файл».', '«Перед лечением каналов мне сделали 3D-рентген челюсти и сказали, что сырые данные я не открою — нужен специальный софт. Это 800 файлов DICOM».', '“Dentist did a 3D X-ray of my jaw before a root canal and said I wouldn’t be able to open the raw data, it needs specialized software. It’s 800 DICOM files.”'),
-  'l.story.cite': e('Паоло Россон, X’теги пост (котормо)', 'Паоло Россон, пост в X (перевод)', 'Paolo Rosson, post on X'),
-  'l.story.aside': e('Jawview — көз карандысыз долбоор, посттун автору менен байланышы жок.', 'Jawview — независимый проект, не связан с автором поста.', 'Jawview is an independent project, not affiliated with the author of the post.'),
+  'l.story.quote': e(
+    'Дисктеги 800 файл — ката эмес. Бул сиздин жаагыңыз, жука катмарларга бөлүнгөн. Jawview аны кайра бир бүтүн кылып чогултат.',
+    '800 файлов на диске — не ошибка. Это ваша челюсть, разрезанная на тонкие слои. Jawview собирает её обратно в одно целое.',
+    'The 800 files on the disc aren’t a mistake. They’re your jaw, cut into thin layers. Jawview puts it back together.',
+  ),
 
   'l.feat.title': e('Сүрөт менен эмне кылса болот', 'Что можно делать со снимком', 'What you can do with your scan'),
   'l.feat.see': e('Көрүү', 'Смотреть', 'See'),
