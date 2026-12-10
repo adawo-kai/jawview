@@ -55,7 +55,11 @@ export function decodeFrame(ts: string, data: Uint8Array, f: FrameInfo): Uint8Ar
     case CODEC_TS.jpegLossless:
     case CODEC_TS.jpegLosslessSV1: {
       const copy = data.slice(); // декодер хранит ссылку на буфер
-      const px = new LosslessDecoder().decode(copy.buffer, 0, copy.byteLength, bpp === 1 ? 1 : 2);
+      const dec = new LosslessDecoder();
+      const px = dec.decode(copy.buffer, 0, copy.byteLength, bpp === 1 ? 1 : 2);
+      // библиотека читает Pt, но не применяет его — такие файлы честно не поддерживаем
+      if (dec.scan.al) throw new CodecError('jpeg lossless: point transform is not supported');
+      if (dec.xDim !== f.cols || dec.yDim !== f.rows) throw new CodecError('jpeg lossless: size mismatch');
       return toBytes(px, n, bpp);
     }
     case CODEC_TS.jpegLs:

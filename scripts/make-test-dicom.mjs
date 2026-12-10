@@ -1,5 +1,6 @@
 // Генератор тестовой DICOM-серии (синтетика, без данных людей).
 // node scripts/make-test-dicom.mjs <папка> [explicit|implicit|rle|multiframe]
+// Большой снимок: NX=640 NY=640 NZ=900 PS=0.2 node scripts/make-test-dicom.mjs D:/tmp/big
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -7,7 +8,9 @@ const out = process.argv[2] ?? 'testdata/explicit';
 const mode = process.argv[3] ?? 'explicit';
 mkdirSync(out, { recursive: true });
 
-const NX = 160, NY = 140, NZ = 90, PS = 0.5, DZ = 0.5;
+// размеры можно переопределить: NX=640 NY=640 NZ=900 PS=0.2 — проверка больших снимков
+const env = (k, d) => Number(process.env[k] ?? d);
+const NX = env('NX', 160), NY = env('NY', 140), NZ = env('NZ', 90), PS = env('PS', 0.5), DZ = env('PS', 0.5);
 const TS = { explicit: '1.2.840.10008.1.2.1', implicit: '1.2.840.10008.1.2', rle: '1.2.840.10008.1.2.5', multiframe: '1.2.840.10008.1.2.1' }[mode];
 const study = '1.2.826.0.1.3680043.10.999.1';
 const series = `${study}.${mode.length}`;

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDicom } from '../src/viewer/dicom';
+import { decodeJpegLs } from '../src/viewer/codecs/jpegls';
 
 const FIX = join(__dirname, '..', 'testdata', 'codecs');
 
@@ -20,21 +21,17 @@ async function decodeAll(path: string) {
 
 describe('свои фикстуры', () => {
   const cases = readdirSync(FIX).filter((f) => f.endsWith('.json'));
-  it('фикстуры на месте', () => expect(cases.length).toBeGreaterThanOrEqual(13));
+  it('фикстуры на месте', () => expect(cases.length).toBeGreaterThanOrEqual(16));
   for (const c of cases) {
     const fx = JSON.parse(readFileSync(join(FIX, c), 'utf8')) as Fixture;
     it(`${fx.file} (${fx.transferSyntax})`, async () => {
       const { dcm, out } = await decodeAll(join(FIX, fx.file));
       expect(dcm.supported).toBe(true);
       expect([dcm.rows, dcm.cols, dcm.frames]).toEqual([fx.rows, fx.cols, fx.frames]);
-      if (fx.exact) {
-        expect(Array.from(out)).toEqual(fx.values);
-      } else {
-        // с потерями: эталон — декодер OpenJPEG/CharLS; расхождение в пределах округления
-        let worst = 0;
-        for (let i = 0; i < out.length; i++) worst = Math.max(worst, Math.abs(out[i] - fx.values[i]));
-        expect(worst).toBeLessThanOrEqual(2);
-      }
+      // и без потерь, и с потерями — точное совпадение: для сжатия с потерями эталон — то, что
+      // раскодировали OpenJPEG/CharLS (через pydicom), а не исходник
+      expect(Array.from(out)).toEqual(fx.values);
+      if (!fx.exact) expect(fx.maxError).toBeGreaterThan(0); // фикстура и правда с потерями
     });
   }
 });
@@ -75,4 +72,43 @@ describe.skipIf(!hasRef)('внешний эталон (pydicom)', () => {
       expect({ file: r.file, worst, bad }).toEqual({ file: r.file, worst: 0, bad: 0 });
     }, 60000);
   }
+});
+
+// Потоки JPEG-LS с рестартами (интервалы по 1–7 строк, короткие постоянные полосы рядом с шумом,
+// Ri из 2/3/4 байт) и с сегментом LSE. Эталон — CharLS (.raw, uint16 LE).
+describe('JPEG-LS: рестарты и LSE', () => {
+  const dir = join(FIX, 'jls');
+  const names = readdirSync(dir).filter((f) => f.endsWith('.jls'));
+  it('потоки на месте', () => expect(names.length).toBeGreaterThanOrEqual(15));
+  for (const n of names) {
+    it(n, () => {
+      const img = decodeJpegLs(new Uint8Array(readFileSync(join(dir, n))));
+      const rb = readFileSync(join(dir, n.replace(/\.jls$/, '.raw')));
+      const ref = new Uint16Array(rb.buffer.slice(rb.byteOffset, rb.byteOffset + rb.byteLength));
+      expect(Array.from(img.data)).toEqual(Array.from(ref));
+    });
+  }
+  it('без маркера рестарта — ошибка, а не нули', () => {
+    const s = new Uint8Array(readFileSync(join(dir, 'rst_b12_20x17_mixed_R2.jls')));
+    const cut = s.slice();
+    for (let i = 0; i + 1 < cut.length; i++) if (cut[i] === 0xff && cut[i + 1] >= 0xd0 && cut[i + 1] <= 0xd7) cut[i + 1] = 0x00;
+    expect(() => decodeJpegLs(cut)).toThrow();
+  });
+});
+
+describe('JPEG 2000: битый кадр', () => {
+  it('не подменяется предыдущим кадром', async () => {
+    const { dcm } = await decodeAll(join(FIX, 'j2k-s16-multi.dcm'));
+    const n = dcm.rows * dcm.cols;
+    const out = new Int16Array(n);
+    // портим заголовок второго кадра прямо в буфере файла
+    const buf = new Uint8Array(readFileSync(join(FIX, 'j2k-s16-multi.dcm')));
+    let soc = -1, seen = 0;
+    for (let i = 0; i + 3 < buf.length; i++) if (buf[i] === 0xff && buf[i + 1] === 0x4f && buf[i + 2] === 0xff && buf[i + 3] === 0x51 && ++seen === 2) { soc = i; break; }
+    expect(soc).toBeGreaterThan(0);
+    buf.fill(0x11, soc + 4, soc + 40);
+    const bad = await parseDicom(buf);
+    bad.frame(0, out, 0); // первый кадр в порядке
+    expect(() => bad.frame(1, out, 0)).toThrow();
+  });
 });

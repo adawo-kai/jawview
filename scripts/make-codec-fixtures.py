@@ -12,6 +12,7 @@
 """
 import heapq
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -131,6 +132,48 @@ def jpeg_lossless(img, bits):
     return bytes(out)
 
 
+# ---------- JPEG-LS с рестартами и с сегментом LSE (CharLS их не пишет — собираем сами) ----------
+def jls_encode(frame, bits, near=0):
+    import _CharLS  # из пакета pyjpegls
+    raw = frame.astype('<u2' if bits > 8 else 'u1').tobytes()
+    return bytes(_CharLS._encode(raw + bytes(8192), near, 0, frame.shape[0], frame.shape[1], 1, bits))
+
+
+def jls_parts(stream):
+    """(всё до SOS, сам SOS, сжатые данные)"""
+    p = 2
+    while True:
+        m, L = struct.unpack('>HH', stream[p:p + 4])
+        if m == 0xFFDA:
+            return stream[:p], stream[p:p + 2 + L], stream[p + 2 + L:stream.rindex(bytes([0xFF, 0xD9]))]
+        p += 2 + L
+
+
+def jls_with_restart(frame, bits, R, dri_len=4):
+    """Интервал рестарта = R строк. Полосы кодируются независимо: на рестарте контексты и
+    «предыдущая строка» сбрасываются, поэтому склейка через RSTm даёт корректный поток."""
+    head, sos, _ = jls_parts(jls_encode(frame, bits))
+    body = b''
+    for i in range(0, frame.shape[0], R):
+        if i:
+            body += bytes([0xFF, 0xD0 + (i // R - 1) % 8])
+        body += jls_parts(jls_encode(frame[i:i + R], bits))[2]
+    ri = struct.pack('>I', R)[4 - (dri_len - 2):]
+    return head + bytes([0xFF, 0xDD]) + struct.pack('>H', dri_len) + ri + sos + body + bytes([0xFF, 0xD9])
+
+
+def jls_with_lse(frame, bits, frame_p):  # bits = 12
+    """Сегмент LSE с MAXVAL = 2^bits − 1 при заголовке кадра P = frame_p: без чтения LSE
+    декодер возьмёт другой диапазон и ошибётся"""
+    head, sos, data = jls_parts(jls_encode(frame, bits))
+    head = bytearray(head)
+    i = bytes(head).index(bytes([0xFF, 0xF7]))
+    head[i + 4] = frame_p
+    # пороги — значения по умолчанию для MAXVAL = 4095 (T.87, C.2.4.1.1.1)
+    lse = bytes([0xFF, 0xF8, 0x00, 0x0D, 0x01]) + struct.pack('>HHHHH', (1 << bits) - 1, 18, 67, 276, 64)
+    return bytes(head) + lse + sos + data + bytes([0xFF, 0xD9])
+
+
 def make_ds(arr, signed, bits, ts, pixel_bytes, frames):
     ds = Dataset()
     ds.file_meta = FileMetaDataset()
@@ -175,6 +218,9 @@ def write_case(name, arr, signed, bits, ts, encode, frames):
         ds = base
     elif ts == JPEGLosslessSV1:
         ds = make_ds(arr, signed, bits, ts, encapsulate([jpeg_lossless(f, bits) for f in arr.reshape(-1, *arr.shape[-2:])]), frames)
+    elif callable(encode):
+        stored = arr.view(np.uint16) if arr.dtype == np.int16 else arr
+        ds = make_ds(arr, signed, bits, ts, encapsulate([encode(f) for f in stored.reshape(-1, *arr.shape[-2:])]), frames)
     else:
         ds = base
         ds.compress(ts, **encode)
@@ -218,6 +264,14 @@ write_case('j2klossy-u12', u12, False, 12, JPEG2000, {'j2k_cr': [20]}, 1)
 write_case('jll-s16', s16, True, 16, JPEGLosslessSV1, {}, 1)
 write_case('jll-u12', u12, False, 12, JPEGLosslessSV1, {}, 1)
 write_case('jll-s16-multi', s16m, True, 16, JPEGLosslessSV1, {}, 3)
+
+# рестарты: полосы по 1 и 3 строки, рядом постоянные полосы (короткие интервалы) и шумные
+rst = u12.copy()
+rst[3:6] = 1500
+rst[9:10] = 700
+write_case('jls-rst1-u12', rst, False, 12, JPEGLSLossless, lambda f: jls_with_restart(f, 12, 1), 1)
+write_case('jls-rst3-s16', s16, True, 16, JPEGLSLossless, lambda f: jls_with_restart(f, 16, 3, dri_len=5), 1)
+write_case('jls-lse-u12', u12, False, 12, JPEGLSLossless, lambda f: jls_with_lse(f, 12, 16), 1)
 
 # ---------- внешний эталон из тестовых файлов pydicom ----------
 if REF:

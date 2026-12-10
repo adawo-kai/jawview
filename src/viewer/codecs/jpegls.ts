@@ -1,7 +1,7 @@
 // Декодер JPEG-LS (ITU-T T.87 / ISO 14495-1) для DICOM: 1.2.840.10008.1.2.4.80 (без потерь)
 // и 1.2.840.10008.1.2.4.81 (почти без потерь, NEAR > 0).
 // Поддержано: одна компонента (КЛКТ всегда монохромный), 2–16 бит, параметры LSE (тип 1),
-// маркеры рестарта, точечное преобразование. Не поддержано: таблицы отображения (LSE 2/3),
+// маркеры рестарта. Не поддержано: таблицы отображения (LSE 2/3), точечное преобразование (Pt > 0),
 // несколько компонент — для них понятная ошибка.
 // Структура повторяет справочный алгоритм стандарта (A.2–A.7) и CharLS.
 
@@ -16,7 +16,9 @@ class Bits {
   private val = 0; // младшие cnt бит — ещё не прочитанные
   private cnt = 0;
   private lastFF = false;
-  constructor(private d: Uint8Array, public pos: number, private end: number) {}
+  /** где начались данные (начало интервала рестарта) */
+  readonly start: number;
+  constructor(private d: Uint8Array, public pos: number, private end: number) { this.start = pos; }
 
   private fill() {
     while (this.cnt <= 24) {
@@ -61,18 +63,6 @@ class Bits {
       this.cnt = 0;
       if (z > 65536) throw new JlsError('jpeg-ls: corrupt data');
     }
-  }
-  /** Выравнивание на байт и позиция следующего непрочитанного байта */
-  alignedPos(): number {
-    // непрочитанные биты лежат в последних байтах; откатываем позицию на целые байты
-    let p = this.pos, c = this.cnt;
-    while (c >= 7 && p > 0) {
-      const stuffed = p >= 2 && this.d[p - 2] === 0xff;
-      const w = stuffed ? 7 : 8;
-      if (c < w) break;
-      c -= w; p--;
-    }
-    return p;
   }
 }
 
@@ -119,7 +109,8 @@ export function decodeJpegLs(d: Uint8Array): JlsImage {
       if (id === 1) lse = { maxval: u16(seg + 1), t1: u16(seg + 3), t2: u16(seg + 5), t3: u16(seg + 7), reset: u16(seg + 9) };
       else throw new JlsError('jpeg-ls: mapping tables are not supported');
     } else if (m === 0xffdd) { // DRI
-      restart = len >= 6 ? ((d[seg] << 24) | (d[seg + 1] << 16) | u16(seg + 2)) >>> 0 : u16(seg);
+      restart = 0; // Ri — 2, 3 или 4 байта (длина сегмента 4, 5 или 6)
+      for (let i = 0; i < len - 2; i++) restart = restart * 256 + d[seg + i];
     } else if (m === 0xffda) { // SOS
       const ns = d[seg];
       const near = d[seg + 1 + ns * 2];
@@ -127,9 +118,9 @@ export function decodeJpegLs(d: Uint8Array): JlsImage {
       const pt = d[seg + 3 + ns * 2] & 0x0f;
       if (comps !== 1 || ns !== 1) throw new JlsError(`jpeg-ls: ${comps} components are not supported`);
       if (!width || !height || bits < 2 || bits > 16) throw new JlsError('jpeg-ls: bad frame header');
+      if (pt) throw new JlsError('jpeg-ls: point transform is not supported');
       void ilv;
       const data = decodeScan(d, seg + len - 2, width, height, bits, near, lse, restart);
-      if (pt) for (let i = 0; i < data.length; i++) data[i] <<= pt;
       return { width, height, bits, data };
     } else if (m === 0xffd9) {
       throw new JlsError('jpeg-ls: no scan');
@@ -141,6 +132,7 @@ export function decodeJpegLs(d: Uint8Array): JlsImage {
 function decodeScan(d: Uint8Array, start: number, W: number, H: number, P: number, NEAR: number,
   lse: Partial<Params>, restart: number): Uint16Array {
   const MAXVAL = lse.maxval || (1 << P) - 1;
+  if (NEAR > Math.min(255, Math.floor(MAXVAL / 2))) throw new JlsError('jpeg-ls: bad NEAR');
   const def = defaults(MAXVAL, NEAR);
   const T1 = lse.t1 || def.t1, T2 = lse.t2 || def.t2, T3 = lse.t3 || def.t3, RESET = lse.reset || def.reset;
   const Q2N = 2 * NEAR + 1;
@@ -192,9 +184,11 @@ function decodeScan(d: Uint8Array, start: number, W: number, H: number, P: numbe
 
   for (let y = 0; y < H; y++) {
     if (restart && y > 0 && y % restart === 0) {
-      // рестарт: выравнивание, пропуск маркера RSTm, сброс контекстов и «первая строка»
-      let q = bits.alignedPos();
+      // рестарт: ищем маркер RSTm от начала текущего интервала (в данных «FF» с байтом ≥ 0x80
+      // не встречается — это гарантирует вставка битов), сбрасываем контексты и «первую строку»
+      let q = bits.start;
       while (q + 1 < d.length && !(d[q] === 0xff && d[q + 1] >= 0xd0 && d[q + 1] <= 0xd7)) q++;
+      if (q + 1 >= d.length) throw new JlsError('jpeg-ls: restart marker not found');
       bits = new Bits(d, q + 2, d.length);
       resetCtx();
       prev = new Int32Array(W + 2);

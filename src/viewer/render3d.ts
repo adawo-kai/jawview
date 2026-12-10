@@ -412,17 +412,26 @@ function tfPoints(p: TFPreset, a: ReturnType<typeof anchors>): TFPoint[] {
 export interface Clip { min: V3; max: V3 }
 
 const METAL_HALO = 250;
-/** Максимум в кубе (2r+1)³: три прохода по осям. */
-function dilateBox(src: Uint8Array<ArrayBuffer>, nx: number, ny: number, nz: number, r: number): Uint8Array<ArrayBuffer> {
+/**
+ * Расширение бинарной маски (0/1) кубом (2r+1)³: три прохода по осям, на каждом — скользящий
+ * счётчик единиц в окне. Время не зависит от r (раньше окно перебиралось целиком для каждого вокселя).
+ */
+export function dilateBox(src: Uint8Array<ArrayBuffer>, nx: number, ny: number, nz: number, r: number): Uint8Array<ArrayBuffer> {
   let a = src, b = new Uint8Array(src.length);
-  const strides = [1, nx, nx * ny], lens = [nx, ny, nz];
+  const dims = [nx, ny, nz], strides = [1, nx, nx * ny];
   for (let ax = 0; ax < 3; ax++) {
-    const st = strides[ax], L = lens[ax];
-    for (let o = 0; o < a.length; o++) {
-      const pos = Math.floor(o / st) % L;
-      let m = 0;
-      for (let d = Math.max(0, pos - r) - pos; d <= Math.min(L - 1, pos + r) - pos && !m; d++) m = a[o + d * st];
-      b[o] = m;
+    const L = dims[ax], st = strides[ax];
+    const p = ax === 0 ? 1 : 0, q = ax === 2 ? 1 : 2; // две другие оси
+    for (let v2 = 0; v2 < dims[q]; v2++) for (let v1 = 0; v1 < dims[p]; v1++) {
+      const base = v1 * strides[p] + v2 * strides[q];
+      let cnt = 0;
+      for (let d = 0; d <= Math.min(L - 1, r); d++) if (a[base + d * st]) cnt++;
+      for (let pos = 0; pos < L; pos++) {
+        b[base + pos * st] = cnt ? 1 : 0;
+        const add = pos + r + 1, rem = pos - r;
+        if (add < L && a[base + add * st]) cnt++;
+        if (rem >= 0 && a[base + rem * st]) cnt--;
+      }
     }
     [a, b] = [b, a];
   }

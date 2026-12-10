@@ -5,6 +5,7 @@
 
 interface FrameInfo { width: number; height: number; bitsPerSample: number; componentCount: number; isSigned: boolean }
 interface J2KDecoder {
+  delete(): void;
   getEncodedBuffer(length: number): Uint8Array;
   getDecodedBuffer(): Uint8Array;
   decode(): void;
@@ -13,7 +14,6 @@ interface J2KDecoder {
 interface OpenJpegModule { J2KDecoder: new () => J2KDecoder }
 
 let mod: OpenJpegModule | null = null;
-let decoder: J2KDecoder | null = null;
 let loading: Promise<void> | null = null;
 
 /** Загрузить декодер (один раз). До этого decodeJ2k бросает ошибку. */
@@ -29,17 +29,29 @@ export interface J2kImage { width: number; height: number; bits: number; signed:
 
 export function decodeJ2k(data: Uint8Array): J2kImage {
   if (!mod) throw new Error('jpeg2000 decoder is not loaded');
-  decoder ??= new mod.J2KDecoder();
-  decoder.getEncodedBuffer(data.length).set(data);
-  decoder.decode();
+  // Декодер на каждый кадр: при битом заголовке decode() не бросает ошибку, а только пишет в
+  // консоль, и старый экземпляр отдал бы прошлый кадр. Новый в этом случае вернёт размер 0.
+  const decoder = new mod.J2KDecoder();
+  try {
+    decoder.getEncodedBuffer(data.length).set(data);
+    decoder.decode();
+    return copyOut(decoder);
+  } finally {
+    decoder.delete();
+  }
+}
+
+function copyOut(decoder: J2KDecoder): J2kImage {
   const info = decoder.getFrameInfo();
+  if (!info.width || !info.height) throw new Error('jpeg2000: corrupt codestream');
   if (info.componentCount !== 1) throw new Error(`jpeg2000: ${info.componentCount} components`);
+  // знаковые 8 бит OpenJPEG этой сборки отдаёт неверно (отрицательные → 0) — честная ошибка
+  if (info.bitsPerSample <= 8 && info.isSigned) throw new Error('jpeg2000: signed 8-bit is not supported');
   const raw = decoder.getDecodedBuffer(); // вид на память модуля: копируем сразу
   const n = info.width * info.height;
   const out = new Int32Array(n);
   if (info.bitsPerSample <= 8) {
-    if (info.isSigned) for (let i = 0; i < n; i++) out[i] = (raw[i] << 24) >> 24;
-    else for (let i = 0; i < n; i++) out[i] = raw[i];
+    for (let i = 0; i < n; i++) out[i] = raw[i];
   } else {
     const dv = new DataView(raw.buffer, raw.byteOffset, n * 2);
     if (info.isSigned) for (let i = 0; i < n; i++) out[i] = dv.getInt16(i * 2, true);

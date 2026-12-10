@@ -334,7 +334,9 @@ export class DicomFile {
   /** Сжатые данные кадра f: по таблице смещений, по фрагменту на кадр или по маркеру начала кадра */
   private frameData(frags: { off: number; len: number }[], f: number): Uint8Array {
     const buf = this.h.buf;
-    const items = frags.slice(1); // первый — таблица смещений (Basic Offset Table)
+    // длины из файла: битый или обрезанный файл не должен давать RangeError
+    const fit = (q: { off: number; len: number }) => ({ off: q.off, len: Math.max(0, Math.min(q.len, buf.length - q.off)) });
+    const items = frags.slice(1).map(fit); // первый — таблица смещений (Basic Offset Table)
     if (!items.length) throw new DicomError('no-pixels');
     const join = (list: { off: number; len: number }[]) => {
       if (list.length === 1) return buf.subarray(list[0].off, list[0].off + list[0].len);
@@ -345,7 +347,7 @@ export class DicomFile {
     };
     const frames = this.frames;
     if (frames === 1) return join(items);
-    const bot = frags[0];
+    const bot = fit(frags[0]);
     if (bot.len >= frames * 4) {
       const dv = new DataView(buf.buffer, buf.byteOffset + bot.off, bot.len);
       const base = items[0].off - 8; // смещения считаются от начала первого элемента
@@ -502,6 +504,6 @@ export async function parseDicom(input: Uint8Array, headerOnly = false): Promise
   const pixelOffset = res.pixelSeen ? res.next : null;
   // декодер, которому нужна асинхронная загрузка (JPEG 2000), готовим здесь: frame() синхронный.
   // Если загрузка не удалась, frame() бросит понятную ошибку 'decode'.
-  if (CODEC_SUPPORTED.has(ts)) await prepareCodec(ts).catch(() => undefined);
+  if (!headerOnly && CODEC_SUPPORTED.has(ts)) await prepareCodec(ts).catch(() => undefined);
   return new DicomFile({ ts, explicit, bodyStart, ds: res.ds, buf, pixelOffset });
 }

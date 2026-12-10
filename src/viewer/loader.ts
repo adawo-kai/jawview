@@ -16,6 +16,19 @@ export class LoadError extends Error {
   }
 }
 
+/**
+ * Сколько вокселей держим в памяти без уменьшения (int16: 2 байта на воксель).
+ * На компьютере — до ~1 ГБ. На устройствах с малой памятью (navigator.deviceMemory, Chrome/Edge
+ * на Android и ПК) вкладку при нехватке памяти браузер просто закрывает, поэтому порог ниже.
+ */
+export function voxelBudget(): number {
+  const mem = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
+  if (!mem) return 520_000_000;
+  if (mem <= 2) return 130_000_000;
+  if (mem <= 4) return 260_000_000;
+  return 520_000_000;
+}
+
 // Файлы, которые клиники кладут на диск рядом со снимком (программы, справка)
 const SKIP_EXT = /\.(exe|dll|ini|inf|txt|html?|css|js|json|xml|pdf|jpe?g|png|gif|bmp|ico|zip|rar|7z|msi|cab|bat|cmd|chm|hlp|sys|ocx|lnk|cfg|log|dat\.lock|mp4|avi|ttf|otf|manifest|config|pak|bin)$/i;
 
@@ -193,9 +206,9 @@ export async function loadVolume(files: File[], onProgress: Progress): Promise<V
 
   // ---- 3. Память ----
   const nz0 = uniq.length;
-  let f = 1;
   const voxels = cols * rows * nz0;
-  if (voxels > 520_000_000) f = 2; // > ~1 ГБ в int16 — уменьшаем вдвое
+  // больше бюджета — уменьшаем вдвое по каждой оси (×8 меньше памяти)
+  const f = voxels > voxelBudget() ? 2 : 1;
   const nx = Math.floor(cols / f), ny = Math.floor(rows / f), nz = Math.floor(nz0 / f) || 1;
   let data: Int16Array;
   try {
