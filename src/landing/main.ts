@@ -196,7 +196,14 @@ async function start() {
   const renderer = new VolumeRenderer(canvas);
   let ok = renderer.ok;
   // шейдер собирается в фоне: если он не собрался, узнаём позже — тогда как без WebGL2
-  renderer.onFail = () => { ok = false; canvas.hidden = true; };
+  renderer.onFail = () => {
+    ok = false;
+    canvas.hidden = true;
+    // луч и карточка среза рисуются поверх 3D — кадры их больше не обновят, гасим сразу
+    const pin = document.querySelector<HTMLElement>('.stage-pin');
+    pin?.style.setProperty('--beam-o', '0');
+    pin?.style.setProperty('--slice-o', '0');
+  };
   const mobile = matchMedia('(max-width: 1020px)').matches;
   if (ok) {
     await renderer.setVolume(vol, mobile ? 'lite' : 'normal');
