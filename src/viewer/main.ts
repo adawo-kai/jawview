@@ -1469,7 +1469,7 @@ function startWizard() {
   renderSimple();
   focusWizard();
 }
-/** Номер для зуба, который человек нажал на модели, но Тиш не знает какой это */
+/** Номер для зуба, который человек нажал на модели, но Jawview не знает какой это */
 function startAssign() {
   if (!selPoint) return;
   const upper = selRegion ? selRegion.upper : selPoint[2] > zOcc;

@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#0f1b22" />
   <meta name="tish-clinic" content="" />
-  <title data-i18n-doc-title="viewer.docTitle">Тиш — просмотр 3D-снимка</title>
+  <title data-i18n-doc-title="viewer.docTitle">Jawview — просмотр 3D-снимка</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230F1B22'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23F2B705' stroke-width='2'/%3E%3Cpath d='M16 4v24M4 16h24' stroke='%23F2B705' stroke-width='1.5'/%3E%3C/svg%3E" />
 </head>
 <body class="viewer-body">
@@ -14,7 +14,7 @@
     <header class="topbar">
       <a class="brand" href="./index.html" data-home>
         <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg>
-        <span class="brand-name" data-i18n="brand">Тиш</span>
+        <span class="brand-name" data-i18n="brand">Jawview</span>
       </a>
       <div class="clinic-badge" id="clinicBadge" hidden><img id="clinicLogo" alt="" hidden /><span id="clinicName"></span></div>
       <div class="study" id="study" hidden>
@@ -62,7 +62,7 @@
           </div>
           <svg class="drop-mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg>
           <h1 id="startTitle" data-i18n="start.title">Перетащите сюда папку со снимком</h1>
-          <p class="lead" id="startLead" data-i18n="start.lead">Папку целиком, как она лежит на диске или флешке из клиники. Тиш сам найдёт снимок и пропустит программы и лишние файлы.</p>
+          <p class="lead" id="startLead" data-i18n="start.lead">Папку целиком, как она лежит на диске или флешке из клиники. Jawview сам найдёт снимок и пропустит программы и лишние файлы.</p>
           <div class="start-actions">
             <label class="btn btn-primary btn-lg">
               <input type="file" id="pickFolder" webkitdirectory multiple hidden />
@@ -90,10 +90,10 @@
           <p class="usb-hint" id="usbHint" hidden data-i18n="usb.hint">Открыли этот файл с флешки или диска из клиники? Нажмите «Выбрать папку» и укажите папку со снимком рядом с этим файлом — обычно она называется DICOM.</p>
           <p class="privacy-line">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10.5V8a6 6 0 0 1 12 0v2.5"/><rect x="4.5" y="10.5" width="15" height="10" rx="2"/></svg>
-            <span data-i18n="start.privacy">Файлы читаются только на этом компьютере. Тиш ничего не отправляет в интернет.</span>
+            <span data-i18n="start.privacy">Файлы читаются только на этом компьютере. Jawview ничего не отправляет в интернет.</span>
           </p>
           <div class="install-line" data-install-wrap hidden>
-            <button type="button" class="btn btn-link btn-sm" data-install data-i18n="pwa.installApp">Установить Тиш как приложение</button>
+            <button type="button" class="btn btn-link btn-sm" data-install data-i18n="pwa.installApp">Установить Jawview как приложение</button>
             <span data-i18n="pwa.why">— будет открываться без браузера и без интернета</span>
             <p class="install-ios" data-install-ios hidden data-i18n="pwa.ios">На iPhone и iPad: в Safari нажмите «Поделиться», затем «На экран „Домой“».</p>
           </div>
@@ -103,7 +103,7 @@
           <ol>
             <li data-i18n="start.disc1">Скопируйте содержимое диска или флешки на компьютер: с диска файлы читаются очень медленно.</li>
             <li data-i18n="start.disc2">Ищите папку DICOM, IMAGES, DATA или папку с длинным номером. Внутри сотни файлов, часто без расширения.</li>
-            <li data-i18n="start.disc3">Программы для Windows (.exe), которые клиника положила рядом, не нужны. Можно перетащить весь диск: Тиш их пропустит.</li>
+            <li data-i18n="start.disc3">Программы для Windows (.exe), которые клиника положила рядом, не нужны. Можно перетащить весь диск: Jawview их пропустит.</li>
           </ol>
         </details>
       </section>

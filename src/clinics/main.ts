@@ -1,4 +1,4 @@
-// Страница «Для клиник»: клиника вписывает название (и логотип), получает офлайн-файл Тиш
+// Страница «Для клиник»: клиника вписывает название (и логотип), получает офлайн-файл Jawview
 // со своими данными и печатает памятку для пациента. Всё собирается в браузере.
 import '@fontsource-variable/golos-text';
 import '@fontsource-variable/unbounded';
@@ -72,7 +72,7 @@ function offlineHtml(): Promise<string> {
     const w = window as unknown as { __tishOfflineHtml?: string };
     if (w.__tishOfflineHtml) return resolve(w.__tishOfflineHtml);
     const s = document.createElement('script');
-    s.src = './download/tish-offline.js';
+    s.src = './download/jawview-offline.js';
     s.onload = () => (w.__tishOfflineHtml ? resolve(w.__tishOfflineHtml) : reject(new Error('empty')));
     s.onerror = () => reject(new Error('load'));
     document.head.appendChild(s);

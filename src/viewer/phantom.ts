@@ -393,7 +393,7 @@ export async function makePhantom(quality: 'lite' | 'normal' = 'normal', onProgr
   const vol = finalizeVolume(data, [nx, ny, nz], [vox, vox, vox], true, {
     synthetic: true,
     modality: 'CT',
-    manufacturer: 'Tish',
+    manufacturer: 'Jawview',
     model: 'Демо-фантом',
     studyUid: 'tish-demo-phantom-v2',
     fileCount: 0,

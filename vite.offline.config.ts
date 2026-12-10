@@ -14,15 +14,15 @@ function offlineAsScript(): Plugin {
     name: 'tish-offline-as-script',
     apply: 'build',
     closeBundle() {
-      const html = fs.readFileSync(path.join(OUT, 'tish-offline.html'), 'utf8');
-      fs.writeFileSync(path.join(OUT, 'tish-offline.js'), `window.__tishOfflineHtml=${JSON.stringify(html).replace(/</g, '\u003c')};\n`);
+      const html = fs.readFileSync(path.join(OUT, 'jawview-offline.html'), 'utf8');
+      fs.writeFileSync(path.join(OUT, 'jawview-offline.js'), `window.__tishOfflineHtml=${JSON.stringify(html).replace(/</g, '\u003c')};\n`);
     },
   };
 }
 
 // Офлайн-версия: один HTML-файл, всё внутри (JS, CSS, шрифты)
 export default defineConfig({
-  plugins: [cspPlugin(), viteSingleFile({ removeViteModuleLoader: true, outputFileName: 'tish-offline.html' }), offlineAsScript()],
+  plugins: [cspPlugin(), viteSingleFile({ removeViteModuleLoader: true, outputFileName: 'jawview-offline.html' }), offlineAsScript()],
   define: { __OFFLINE__: 'true' },
   publicDir: false, // демо-снимок (15 МБ) в офлайн-файл не кладём
   build: {

@@ -16,7 +16,7 @@ if (!dir || !out) {
 const b64 = (f) => readFileSync(join(dir, f)).toString('base64').replace(/.{16}/g, '$& ').trimEnd();
 const data = { name, cbct: b64('cbct.nii.gz'), teeth: b64('teeth.nii.gz') };
 const head =
-  '/* Демо-снимок для Тиш. Источник: открытый набор STS-3D-Tooth — Wang et al., «A multi-modal dental dataset\n' +
+  '/* Демо-снимок для Jawview. Источник: открытый набор STS-3D-Tooth — Wang et al., «A multi-modal dental dataset\n' +
   '   for semi-supervised deep learning image segmentation», Scientific Data 12, 117 (2025), doi:10.1038/s41597-024-04306-9.\n' +
   '   Лицензия CC BY 4.0. Изменения: обрезка, уменьшение, автоматическое разделение и нумерация зубов. */\n';
 writeFileSync(out, head + 'window.' + global + '=' + JSON.stringify(data) + ';\n');

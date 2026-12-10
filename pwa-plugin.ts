@@ -11,7 +11,7 @@ const PUBLIC_FILES = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.
 const HEAD = `
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="Тиш" />`;
+  <meta name="apple-mobile-web-app-title" content="Jawview" />`;
 
 function hash(s: string) {
   let h = 2166136261;
@@ -19,7 +19,7 @@ function hash(s: string) {
   return (h >>> 0).toString(36);
 }
 
-const SW = (version: string, files: string[]) => `// Тиш: кэш файлов программы, чтобы она открывалась без интернета.
+const SW = (version: string, files: string[]) => `// Jawview: кэш файлов программы, чтобы она открывалась без интернета.
 // Снимки пациента сюда не попадают — они не загружаются по сети.
 const CACHE = 'tish-${version}';
 const PRECACHE = ${JSON.stringify(files)};

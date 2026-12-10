@@ -1,7 +1,7 @@
 {
   "id": "./viewer.html",
-  "name": "Тиш — 3D-снимок зубов",
-  "short_name": "Тиш",
+  "name": "Jawview — 3D-снимок зубов",
+  "short_name": "Jawview",
   "description": "Откройте свой 3D-снимок челюсти (КЛКТ) сами: 3D, срезы и панорама. Снимок не покидает компьютер.",
   "lang": "ru",
   "start_url": "./viewer.html",

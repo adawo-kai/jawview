@@ -3,10 +3,10 @@ type Entry = { ky: string; ru: string; en: string };
 const e = (ky: string, ru: string, en: string): Entry => ({ ky, ru, en });
 
 export const STRINGS: Record<string, Entry> = {
-  brand: e('Тиш', 'Тиш', 'Tish'),
+  brand: e('Jawview', 'Jawview', 'Jawview'),
   mm: e('мм', 'мм', 'mm'),
   slice: e('кесилиш', 'срез', 'slice'),
-  'viewer.docTitle': e('Тиш — 3D сүрөттү көрүү', 'Тиш — просмотр 3D-снимка', 'Tish — 3D scan viewer'),
+  'viewer.docTitle': e('Jawview — 3D сүрөттү көрүү', 'Jawview — просмотр 3D-снимка', 'Jawview — 3D scan viewer'),
   'viewer.openAnother': e('Башка сүрөт', 'Открыть другой', 'Open another'),
   'viewer.report': e('Дарыгерге отчёт', 'Отчёт для врача', 'Report for your dentist'),
   'viewer.reportShort': e('Отчёт', 'Отчёт', 'Report'),
@@ -14,17 +14,17 @@ export const STRINGS: Record<string, Entry> = {
   // Стартовый экран
   'start.title': e('Сүрөтү бар папканы бул жерге сүйрөп келиңиз', 'Перетащите сюда папку со снимком', 'Drop the folder with your scan here'),
   'start.lead': e(
-    'Папканы толугу менен, клиникадан берилген диск же флешкада кандай болсо ошондой. Тиш сүрөттү өзү табат, программаларды жана ашыкча файлдарды өткөрүп жиберет.',
-    'Папку целиком, как она лежит на диске или флешке из клиники. Тиш сам найдёт снимок и пропустит программы и лишние файлы.',
-    'The whole folder, exactly as it is on the clinic’s disc or USB stick. Tish finds the scan and skips programs and other files.',
+    'Папканы толугу менен, клиникадан берилген диск же флешкада кандай болсо ошондой. Jawview сүрөттү өзү табат, программаларды жана ашыкча файлдарды өткөрүп жиберет.',
+    'Папку целиком, как она лежит на диске или флешке из клиники. Jawview сам найдёт снимок и пропустит программы и лишние файлы.',
+    'The whole folder, exactly as it is on the clinic’s disc or USB stick. Jawview finds the scan and skips programs and other files.',
   ),
   'start.pickFolder': e('Папка тандоо', 'Выбрать папку', 'Choose folder'),
   'start.pickFiles': e('Файлдарды тандоо', 'Выбрать файлы', 'Choose files'),
   'start.demo': e("Демо-сүрөттү ачуу", "Открыть демо-снимок", "Open the demo scan"),
   'start.privacy': e(
-    'Файлдар ушул компьютерде гана окулат. Тиш интернетке эч нерсе жөнөтпөйт.',
-    'Файлы читаются только на этом компьютере. Тиш ничего не отправляет в интернет.',
-    'Files are read on this computer only. Tish sends nothing to the internet.',
+    'Файлдар ушул компьютерде гана окулат. Jawview интернетке эч нерсе жөнөтпөйт.',
+    'Файлы читаются только на этом компьютере. Jawview ничего не отправляет в интернет.',
+    'Files are read on this computer only. Jawview sends nothing to the internet.',
   ),
   'start.discHelp': e('Клиниканын дискинен сүрөттү кантип табам?', 'Где найти снимок на диске из клиники?', 'Where is the scan on the clinic’s disc?'),
   'start.disc1': e(
@@ -38,9 +38,9 @@ export const STRINGS: Record<string, Entry> = {
     'Look for a folder named DICOM, IMAGES, DATA or a long number. It holds hundreds of files, often with no extension.',
   ),
   'start.disc3': e(
-    'Клиника кошуп берген Windows программалары (.exe) керек эмес. Бүт дискти сүйрөп келсеңиз болот: Тиш аларды өткөрүп жиберет.',
-    'Программы для Windows (.exe), которые клиника положила рядом, не нужны. Можно перетащить весь диск: Тиш их пропустит.',
-    'You don’t need the Windows programs (.exe) the clinic put next to it. You can drop the whole disc: Tish skips them.',
+    'Клиника кошуп берген Windows программалары (.exe) керек эмес. Бүт дискти сүйрөп келсеңиз болот: Jawview аларды өткөрүп жиберет.',
+    'Программы для Windows (.exe), которые клиника положила рядом, не нужны. Можно перетащить весь диск: Jawview их пропустит.',
+    'You don’t need the Windows programs (.exe) the clinic put next to it. You can drop the whole disc: Jawview skips them.',
   ),
 
   // Загрузка
@@ -137,7 +137,7 @@ export const STRINGS: Record<string, Entry> = {
   'study.patientHidden': e('Бейтап', 'Пациент', 'Patient'),
   'demo.title': e('Демо-модель', 'Демо-модель', 'Demo model'),
   'demo.sub': e('синтетикалык, адамдын сүрөтү эмес', 'синтетическая, не снимок человека', 'synthetic, not a real person'),
-  'demo.source': e('Синтетикалык модель (Тиш)', 'Синтетическая модель (Тиш)', 'Synthetic model (Tish)'),
+  'demo.source': e('Синтетикалык модель (Jawview)', 'Синтетическая модель (Jawview)', 'Synthetic model (Jawview)'),
   'demo.note36': e('Каналдар пломбаланган — 3D режиминде алтын түстө көрүнөт.', 'Каналы запломбированы — в 3D видны золотым.', 'Root canals filled: shown in gold in 3D.'),
   'demo.note46': e('Пломбаны алмаштыруу керекпи?', 'Пломбу нужно менять?', 'Does this filling need replacing?'),
   'demo.note47': e('Имплант.', 'Имплант.', 'Implant.'),
@@ -221,16 +221,16 @@ export const STRINGS: Record<string, Entry> = {
   'start.leadTouch': e("Сүрөттүн файлдарын же ZIP-архивди тандаңыз — мисалы, клиника WhatsApp же Telegram аркылуу жөнөткөнүн.", "Выберите файлы снимка или ZIP-архив — например, тот, что клиника прислала в WhatsApp или Telegram.", "Choose the scan files or a ZIP archive, for example one your clinic sent via WhatsApp or Telegram."),
   'usb.hint': e("Бул файлды клиниканын флешкасынан же дискинен ачтыңызбы? «Папка тандоо» баскычын басып, ушул файлдын жанындагы сүрөт папкасын көрсөтүңүз — адатта ал DICOM деп аталат.", "Открыли этот файл с флешки или диска из клиники? Нажмите «Выбрать папку» и укажите папку со снимком рядом с этим файлом — обычно она называется DICOM.", "Opened this file from the clinic’s USB drive or disc? Click “Choose folder” and pick the scan folder next to this file — it is usually called DICOM."),
   'clinic.hello': e('Сүрөтүңүздү бул флешкага жазып берген клиника: {name}.', 'Ваш снимок записала на эту флешку клиника: {name}.', 'Your scan was saved on this drive by {name}.'),
-  'c.docTitle': e("Клиникалар үчүн Тиш — бейтап сүрөтүн өзү ачат", "Тиш для клиник — снимок, который пациент откроет сам", "Tish for clinics — a scan patients can open themselves"),
+  'c.docTitle': e("Клиникалар үчүн Jawview — бейтап сүрөтүн өзү ачат", "Jawview для клиник — снимок, который пациент откроет сам", "Jawview for clinics — a scan patients can open themselves"),
   'c.nav.how': e("Кантип иштейт", "Как это работает", "How it works"),
   'c.nav.make': e("Клиника үчүн файл", "Файл для клиники", "File for your clinic"),
   'c.nav.leaflet': e("Эскертме", "Памятка", "Leaflet"),
   'c.cta': e("Файлды даярдоо", "Подготовить файл", "Prepare the file"),
   'c.title': e("Бейтап сүрөтүн өзү ачат — сиздин программаңызсыз", "Пациент откроет свой снимок сам — без вашей программы", "Patients open their scan themselves — no viewer program needed"),
-  'c.lead': e("Флешкага сүрөттүн жанына Тиштин бир файлын жазыңыз. Ал каалаган компьютерде кадимки браузерде ачылат: орнотуусуз, интернетсиз, кыргызча, орусча же англисче.", "Запишите на флешку рядом со снимком один файл Тиш. Он откроется на любом компьютере в обычном браузере: без установки, без интернета, на кыргызском, русском или английском.", "Put one Tish file on the USB drive next to the scan. It opens on any computer in an ordinary browser: no installation, no internet, in Kyrgyz, Russian or English."),
+  'c.lead': e("Флешкага сүрөттүн жанына бир Jawview файлын жазыңыз. Ал каалаган компьютерде кадимки браузерде ачылат: орнотуусуз, интернетсиз, кыргызча, орусча же англисче.", "Запишите на флешку рядом со снимком один файл Jawview. Он откроется на любом компьютере в обычном браузере: без установки, без интернета, на кыргызском, русском или английском.", "Put one Jawview file on the USB drive next to the scan. It opens on any computer in an ordinary browser: no installation, no internet, in Kyrgyz, Russian or English."),
   'c.seeDemo': e("Бейтап муну кантип көрөт", "Как это видит пациент", "What the patient sees"),
   'c.why1.t': e("Дисктеги программа көп учурда ачылбайт", "Программа с диска часто не запускается", "The program on the disc often won’t run"),
-  'c.why1.p': e("Бейтаптын Mac’ы, телефону же программа орнотууга уруксаты жок жумушчу ноутбугу бар, антивирус .exe’ни бөгөттөйт, дисковод болсо көптөн бери жок. Тиш — браузердеги барак, ага мунун бири да керек эмес.", "У пациента Mac, телефон или рабочий ноутбук без прав на установку, антивирус блокирует .exe, а дисковода давно нет. Тиш — это страница в браузере, ей ничего этого не нужно.", "Patients have a Mac, a phone or a work laptop without install rights, antivirus blocks the .exe, and disc drives are long gone. Tish is a page in the browser and needs none of that."),
+  'c.why1.p': e("Бейтаптын Mac’ы, телефону же программа орнотууга уруксаты жок жумушчу ноутбугу бар, антивирус .exe’ни бөгөттөйт, дисковод болсо көптөн бери жок. Jawview — браузердеги барак, ага мунун бири да керек эмес.", "У пациента Mac, телефон или рабочий ноутбук без прав на установку, антивирус блокирует .exe, а дисковода давно нет. Jawview — это страница в браузере, ей ничего этого не нужно.", "Patients have a Mac, a phone or a work laptop without install rights, antivirus blocks the .exe, and disc drives are long gone. Jawview is a page in the browser and needs none of that."),
   'c.why2.t': e("Сүрөт интернетке кетпейт", "Снимок не уходит в интернет", "The scan never goes online"),
   'c.why2.p': e("Файл тармаксыз иштейт жана эч нерсе жөнөтө албайт: муну барактын өзү тыюу салат. Бейтаптын маалыматы анын компьютеринде калат.", "Файл работает без сети и физически не может ничего отправить: это запрещено самой страницей. Данные пациента остаются на его компьютере.", "The file works offline and physically cannot send anything: the page itself forbids it. Patient data stays on their computer."),
   'c.why3.t': e("Бейтап так суроолор менен келет", "Пациент приходит с конкретными вопросами", "Patients come with specific questions"),
@@ -256,11 +256,11 @@ export const STRINGS: Record<string, Entry> = {
   'c.f.plain': e("Клиниканын атысыз жүктөп алуу", "Скачать без названия клиники", "Download without a clinic name"),
   'c.f.note': e("Файл түз эле браузериңизде түзүлөт, аты жана логотиби эч жакка жөнөтүлбөйт. Файл биздин сайтка көз каранды эмес жана сайт иштебей калса да иштей берет.", "Файл собирается прямо в вашем браузере, название и логотип никуда не отправляются. Файл не зависит от нашего сайта и продолжит работать, даже если сайт будет недоступен.", "The file is built right in your browser; the name and logo are not sent anywhere. It does not depend on our website and keeps working even if the site is down."),
   'c.preview': e("Бейтап файлды ушундай көрөт", "Так пациент увидит файл", "This is what the patient sees"),
-  'c.fileName': e("Сүрөттү ачуу — Тиш", "Открыть снимок — Тиш", "Open your scan — Tish"),
+  'c.fileName': e("Сүрөттү ачуу — Jawview", "Открыть снимок — Jawview", "Open your scan — Jawview"),
   'c.err.name': e("Клиниканын атын жазыңыз — же «Клиниканын атысыз жүктөп алуу» баскычын басыңыз.", "Впишите название клиники — или нажмите «Скачать без названия клиники».", "Enter the clinic name, or choose “Download without a clinic name”."),
   'c.err.logoType': e("Логотип PNG, JPG, WebP же SVG болушу керек.", "Логотип должен быть в формате PNG, JPG, WebP или SVG.", "The logo must be PNG, JPG, WebP or SVG."),
   'c.err.logoSize': e("Логотип 150 КБдан чоң. Кичирээк сүрөттү тандаңыз.", "Логотип больше 150 КБ. Выберите изображение поменьше.", "The logo is larger than 150 KB. Choose a smaller image."),
-  'c.err.load': e("Тиштин файлын жүктөө мүмкүн болгон жок. Баракты жаңыртып, кайра аракет кылыңыз.", "Не получилось загрузить файл Тиш. Обновите страницу и попробуйте ещё раз.", "Could not load the Tish file. Reload the page and try again."),
+  'c.err.load': e("Jawview файлын жүктөө мүмкүн болгон жок. Баракты жаңыртып, кайра аракет кылыңыз.", "Не получилось загрузить файл Jawview. Обновите страницу и попробуйте ещё раз.", "Could not load the Jawview file. Reload the page and try again."),
   'c.leaf.title': e("Флешка менен кошо конвертке эскертме", "Памятка в конверт к флешке", "A leaflet to go with the drive"),
   'c.leaf.p': e("Басып чыгарып, флешка менен кошо салыңыз: сүрөттү ачуунун үч кадамы. Эскертменин тили — сайтта тандалган тил.", "Распечатайте и вложите вместе с флешкой: три шага, чтобы открыть снимок. Язык памятки — тот, что выбран на сайте.", "Print it and put it in with the drive: three steps to open the scan. The leaflet uses the language selected on the site."),
   'c.leaf.print': e("Эскертмени басып чыгаруу", "Распечатать памятку", "Print the leaflet"),
@@ -272,8 +272,8 @@ export const STRINGS: Record<string, Entry> = {
   'c.leaf.tip': e("Тиштерди чычкан менен буруңуз, тишти басыңыз, эмне тынчсыздандырарын белгилеп, отчётту дарыгерге көрсөтүңүз.", "Поворачивайте зубы мышью, нажимайте на зуб, отмечайте, что беспокоит, и покажите отчёт врачу.", "Turn the teeth with the mouse, tap a tooth, mark what bothers you and show the report to your dentist."),
   'c.leaf.contact': e("Суроолор боюнча: {contact}", "Вопросы: {contact}", "Questions: {contact}"),
   'l.clinic.more': e("Клиникалар үчүн толугураак", "Подробнее для клиник", "More for clinics"),
-  'auto.how': e("Тишти 3D-моделде басыңыз, андан кийин схемадан анын номерин басыңыз. Бир жаактагы эки тишти ушинтип көрсөтүңүз, мисалы 11 жана 21, — калгандарын Тиш өзү номерлейт.", "Нажмите на зуб на 3D-модели, затем на его номер на схеме. Покажите так два зуба одной челюсти, например 11 и 21, — остальные Тиш пронумерует сам.", "Click a tooth on the 3D model, then its number on the chart. Do this for two teeth in one jaw, for example 11 and 21, and Tish will number the rest."),
-  'auto.done': e("Тиш тиштерди тыгыздык боюнча номерлеп чыкты, ошондуктан ката болушу мүмкүн. Номер туура эмеспи? Тишти тандап, «Башка номер» баскычын басыңыз.", "Тиш пронумеровал зубы по плотности, поэтому номера могут ошибаться. Номер неверный? Выберите зуб и нажмите «Другой номер».", "Tish numbered the teeth by density, so a number can be wrong. Wrong number? Select the tooth and click “Different number”."),
+  'auto.how': e("Тишти 3D-моделде басыңыз, андан кийин схемадан анын номерин басыңыз. Бир жаактагы эки тишти ушинтип көрсөтүңүз, мисалы 11 жана 21, — калгандарын Jawview өзү номерлейт.", "Нажмите на зуб на 3D-модели, затем на его номер на схеме. Покажите так два зуба одной челюсти, например 11 и 21, — остальные Jawview пронумерует сам.", "Click a tooth on the 3D model, then its number on the chart. Do this for two teeth in one jaw, for example 11 and 21, and Jawview will number the rest."),
+  'auto.done': e("Jawview тиштерди тыгыздык боюнча номерлеп чыкты, ошондуктан ката болушу мүмкүн. Номер туура эмеспи? Тишти тандап, «Башка номер» баскычын басыңыз.", "Jawview пронумеровал зубы по плотности, поэтому номера могут ошибаться. Номер неверный? Выберите зуб и нажмите «Другой номер».", "Jawview numbered the teeth by density, so a number can be wrong. Wrong number? Select the tooth and click “Different number”."),
   'auto.upper': e("Үстүңкү жаак:", "Верхняя челюсть:", "Upper jaw:"),
   'auto.lower': e("Астыңкы жаак:", "Нижняя челюсть:", "Lower jaw:"),
   'auto.need': e("2 тиштен {n} көрсөтүлдү", "показано {n} из 2 зубов", "{n} of 2 teeth shown"),
@@ -282,20 +282,20 @@ export const STRINGS: Record<string, Entry> = {
   'auto.off': e("Авто-номерлерди алып салуу", "Убрать авто-номера", "Remove automatic numbers"),
   'auto.on': e("Авто-номерлерди кайтаруу", "Вернуть авто-номера", "Bring back automatic numbers"),
   'auto.offText': e("Авто-номерлер алынып салынды. Өзүңүз белгилеген тиштер калды.", "Авто-номера убраны. Зубы, которые вы отметили сами, остались.", "Automatic numbers are removed. The teeth you marked yourself are kept."),
-  'auto.toast': e("Тиш {n} тишти номерледи. Номерлерди текшериңиз.", "Тиш пронумеровал зубы: {n}. Проверьте номера.", "Tish numbered {n} teeth. Please check the numbers."),
+  'auto.toast': e("Jawview {n} тишти номерледи. Номерлерди текшериңиз.", "Jawview пронумеровал зубы: {n}. Проверьте номера.", "Jawview numbered {n} teeth. Please check the numbers."),
   't3.auto': e("{name}. Номер автоматтык түрдө аныкталды — текшериңиз.", "{name}. Номер определён автоматически — проверьте его.", "{name}. The number was set automatically; please check it."),
   't3.renumber': e("Башка номер", "Другой номер", "Different number"),
   't3.renumberHint': e("Схемадан туура номерди басыңыз.", "Нажмите правильный номер на схеме зубов.", "Click the correct number on the tooth chart."),
-  'pwa.installApp': e("Тишти тиркеме катары орнотуу", "Установить Тиш как приложение", "Install Tish as an app"),
+  'pwa.installApp': e("Jawview’ду тиркеме катары орнотуу", "Установить Jawview как приложение", "Install Jawview as an app"),
   'pwa.why': e("— браузерсиз жана интернетсиз ачылат", "— будет открываться без браузера и без интернета", "— it will open without a browser and without internet"),
-  'pwa.landing': e("Белги иш столунда же телефондун экранында пайда болот. Тиш интернетсиз ачылат, ал эми компьютерде сүрөт файлдарын эки жолу басуу менен ачат.", "Значок появится на рабочем столе или на экране телефона. Тиш будет открываться без интернета, а на компьютере — открывать файлы снимка двойным щелчком.", "An icon appears on your desktop or phone screen. Tish will open without internet, and on a computer it opens scan files with a double-click."),
+  'pwa.landing': e("Белги иш столунда же телефондун экранында пайда болот. Jawview интернетсиз ачылат, ал эми компьютерде сүрөт файлдарын эки жолу басуу менен ачат.", "Значок появится на рабочем столе или на экране телефона. Jawview будет открываться без интернета, а на компьютере — открывать файлы снимка двойным щелчком.", "An icon appears on your desktop or phone screen. Jawview will open without internet, and on a computer it opens scan files with a double-click."),
   'pwa.ios': e("iPhone жана iPad’та: Safari’де «Бөлүшүү», андан кийин «Башкы экранга» баскычын басыңыз.", "На iPhone и iPad: в Safari нажмите «Поделиться», затем «На экран „Домой“».", "On iPhone and iPad: in Safari tap “Share”, then “Add to Home Screen”."),
   'teeth.absent': e("Сүрөттө бул тиштер жок: {list}.", "На снимке нет зубов: {list}.", "Not on the scan: {list}."),
   'teeth.absentWisdom': e("Алардын ичинен {list} — акыл тиштер, алар көп адамда болбойт.", "Из них {list} — зубы мудрости, у многих их нет.", "Of these, {list} are wisdom teeth; many people don’t have them."),
   'teeth.absentWisdom1': e("Алардын ичинен {list} — акыл тиш, ал көп адамда болбойт.", "Из них {list} — зуб мудрости, у многих его нет.", "Of these, {list} is a wisdom tooth; many people don’t have it."),
   'sample.title': e("Демо: чыныгы КЛКТ", "Демо: настоящий КЛКТ", "Demo: a real CBCT scan"),
   'sample.sub': e("ачык STS-3D-Tooth топтому, CC BY 4.0", "открытый набор STS-3D-Tooth, CC BY 4.0", "open STS-3D-Tooth dataset, CC BY 4.0"),
-  'sample.credit': e("Демо-сүрөт: ачык STS-3D-Tooth топтому (Wang et al., Scientific Data, 2025), CC BY 4.0 лицензиясы. Тиш программасы аны кесип, кичирейтип, тиштерди автоматтык түрдө бөлүп, номерлеген. Топтомдо вокселдин чыныгы өлчөмү сакталган эмес, ошондуктан бул сүрөттөгү миллиметрлер болжолдуу.", "Демо-снимок: открытый набор STS-3D-Tooth (Wang et al., Scientific Data, 2025), лицензия CC BY 4.0. Тиш обрезал его, уменьшил и автоматически разделил и пронумеровал зубы. В наборе не сохранён настоящий размер вокселя, поэтому миллиметры на этом снимке примерные.", "Demo scan: the open STS-3D-Tooth dataset (Wang et al., Scientific Data, 2025), licensed CC BY 4.0. Tish cropped and downsized it and split and numbered the teeth automatically. The dataset does not keep the true voxel size, so millimetres on this scan are approximate."),
+  'sample.credit': e("Демо-сүрөт: ачык STS-3D-Tooth топтому (Wang et al., Scientific Data, 2025), CC BY 4.0 лицензиясы. Jawview программасы аны кесип, кичирейтип, тиштерди автоматтык түрдө бөлүп, номерлеген. Топтомдо вокселдин чыныгы өлчөмү сакталган эмес, ошондуктан бул сүрөттөгү миллиметрлер болжолдуу.", "Демо-снимок: открытый набор STS-3D-Tooth (Wang et al., Scientific Data, 2025), лицензия CC BY 4.0. Jawview обрезал его, уменьшил и автоматически разделил и пронумеровал зубы. В наборе не сохранён настоящий размер вокселя, поэтому миллиметры на этом снимке примерные.", "Demo scan: the open STS-3D-Tooth dataset (Wang et al., Scientific Data, 2025), licensed CC BY 4.0. Jawview cropped and downsized it and split and numbered the teeth automatically. The dataset does not keep the true voxel size, so millimetres on this scan are approximate."),
   '3d.mode': e('Режим', 'Режим', 'Mode'),
   '3d.teeth': e('Тиштер', 'Зубы', 'Teeth'),
   '3d.teethLead': e(
@@ -397,7 +397,7 @@ export const STRINGS: Record<string, Entry> = {
 
   // Отчёт
   'report.title': e('Жаактын 3D сүрөтү: дарыгер үчүн белгилер', '3D-снимок челюсти: заметки для врача', '3D jaw scan: notes for the dentist'),
-  'report.made': e('Тиш программасында даярдалды', 'Подготовлено в Тиш', 'Prepared in Tish on'),
+  'report.made': e('Jawview программасында даярдалды', 'Подготовлено в Jawview', 'Prepared in Jawview on'),
   'report.questions': e('Дарыгерге суроолор', 'Вопросы к врачу', 'Questions for the dentist'),
   'report.chart': e('Тиштер боюнча белгилер', 'Заметки по зубам', 'Notes by tooth'),
   'report.noNotes': e('Белгилер жок.', 'Заметок нет.', 'No notes.'),
@@ -406,9 +406,9 @@ export const STRINGS: Record<string, Entry> = {
   'report.close': e('Жабуу', 'Закрыть', 'Close'),
   'report.print': e('Басып чыгаруу же PDF', 'Печать или PDF', 'Print or save PDF'),
   'report.disclaimer': e(
-    'Тиш — медициналык буюм эмес. Сүрөттөр жана өлчөөлөр маалымат үчүн гана; диагнозду жана дарылоону дарыгер аныктайт.',
-    'Тиш — не медицинское изделие. Изображения и измерения даны для справки; диагноз и лечение определяет врач.',
-    'Tish is not a medical device. Images and measurements are for reference; diagnosis and treatment are up to your dentist.',
+    'Jawview — медициналык буюм эмес. Сүрөттөр жана өлчөөлөр маалымат үчүн гана; диагнозду жана дарылоону дарыгер аныктайт.',
+    'Jawview — не медицинское изделие. Изображения и измерения даны для справки; диагноз и лечение определяет врач.',
+    'Jawview is not a medical device. Images and measurements are for reference; diagnosis and treatment are up to your dentist.',
   ),
 
   'disclaimer.short': e('Медициналык буюм эмес. Диагноз үчүн эмес.', 'Не медицинское изделие. Не для диагностики.', 'Not a medical device. Not for diagnosis.'),
@@ -468,7 +468,7 @@ export const STRINGS: Record<string, Entry> = {
 <li>Дарыланган каналдардагы материал — абдан жаркыраган сызыктар.</li>
 </ul>
 <h3>Маанилүү</h3>
-<p>Бир нерсе байкасаңыз — «Тиштер» өтмөгүнө белги калтырып, дарыгерден сураңыз. Тиш диагноз койбойт.</p>`,
+<p>Бир нерсе байкасаңыз — «Тиштер» өтмөгүнө белги калтырып, дарыгерден сураңыз. Jawview диагноз койбойт.</p>`,
     `<h3>Как читать снимок</h3>
 <p><b>Светлое — плотное.</b> Эмаль и металл (пломбы, импланты) самые яркие, кость светлая, мягкие ткани серые, воздух чёрный.</p>
 <p><b>Три среза — три направления.</b> <i class="dot dot-axial"></i>Аксиальный — взгляд сверху, <i class="dot dot-coronal"></i>корональный — спереди, <i class="dot dot-sagittal"></i>сагиттальный — сбоку. Цветные линии показывают, где проходят два других среза.</p>
@@ -480,7 +480,7 @@ export const STRINGS: Record<string, Entry> = {
 <li>Материал в пролеченных каналах — очень яркие тонкие линии.</li>
 </ul>
 <h3>Важно</h3>
-<p>Заметили что-то — оставьте заметку на вкладке «Зубы» и спросите врача. Тиш не ставит диагнозы.</p>`,
+<p>Заметили что-то — оставьте заметку на вкладке «Зубы» и спросите врача. Jawview не ставит диагнозы.</p>`,
     `<h3>How to read the scan</h3>
 <p><b>Bright means dense.</b> Enamel and metal (fillings, implants) are brightest, bone is light, soft tissue is grey, air is black.</p>
 <p><b>Three slices, three directions.</b> <i class="dot dot-axial"></i>Axial looks from above, <i class="dot dot-coronal"></i>coronal from the front, <i class="dot dot-sagittal"></i>sagittal from the side. The coloured lines show where the other two slices pass.</p>
@@ -492,11 +492,11 @@ export const STRINGS: Record<string, Entry> = {
 <li>Root canal filling: very bright thin lines.</li>
 </ul>
 <h3>Important</h3>
-<p>Noticed something? Leave a note on the Teeth tab and ask your dentist. Tish does not diagnose.</p>`,
+<p>Noticed something? Leave a note on the Teeth tab and ask your dentist. Jawview does not diagnose.</p>`,
   ),
 
   // ---------------- Лендинг ----------------
-  'l.docTitle': e('Тиш — жаактын 3D сүрөтүн браузерде ачыңыз', 'Тиш — откройте 3D-снимок челюсти в браузере', 'Tish — open your 3D jaw scan in the browser'),
+  'l.docTitle': e('Jawview — жаактын 3D сүрөтүн браузерде ачыңыз', 'Jawview — откройте 3D-снимок челюсти в браузере', 'Jawview — open your 3D jaw scan in the browser'),
   'l.nav.how': e('Кантип ачуу', 'Как открыть', 'How to open'),
   'l.nav.features': e('Мүмкүнчүлүктөр', 'Возможности', 'Features'),
   'l.nav.privacy': e('Купуялык', 'Приватность', 'Privacy'),
@@ -506,9 +506,9 @@ export const STRINGS: Record<string, Entry> = {
   'l.cta.demo': e('Демону көрүү', 'Посмотреть демо', 'Try the demo'),
   'l.hero.title': e('Жаагыңыздын 3D сүрөтүн өзүңүз ачыңыз', 'Откройте свой 3D-снимок челюсти сами', 'Open your own 3D jaw scan'),
   'l.hero.lead': e(
-    'Клиника жүздөгөн түшүнүксүз файлы бар диск берип, «атайын программа керек» дедиби? Папканы Тишке сүйрөп келиңиз: кесилиштер, 3D жана панорама бир нече секундда ачылат. Орнотуусуз жана интернетсиз.',
-    'Клиника дала диск с сотнями непонятных файлов и сказала, что нужна специальная программа? Перетащите папку в Тиш: срезы, 3D и панорама откроются за секунды. Без установки и без интернета.',
-    'Did the clinic give you a disc with hundreds of strange files and say you need special software? Drop the folder into Tish: slices, 3D and a panorama open in seconds. No install, no internet.',
+    'Клиника жүздөгөн түшүнүксүз файлы бар диск берип, «атайын программа керек» дедиби? Папканы Jawview’го сүйрөп келиңиз: кесилиштер, 3D жана панорама бир нече секундда ачылат. Орнотуусуз жана интернетсиз.',
+    'Клиника дала диск с сотнями непонятных файлов и сказала, что нужна специальная программа? Перетащите папку в Jawview: срезы, 3D и панорама откроются за секунды. Без установки и без интернета.',
+    'Did the clinic give you a disc with hundreds of strange files and say you need special software? Drop the folder into Jawview: slices, 3D and a panorama open in seconds. No install, no internet.',
   ),
   'l.hero.note': e("Демо — ачык илимий STS-3D-Tooth топтомундагы чыныгы КЛКТ (CC BY 4.0).", "Демо — настоящий КЛКТ из открытого научного набора STS-3D-Tooth (CC BY 4.0).", "The demo is a real CBCT scan from the open STS-3D-Tooth research dataset (CC BY 4.0)."),
   'l.hero.loading': e("Сүрөт жүктөлүүдө…", "Загружаю снимок…", "Loading the scan…"),
@@ -530,7 +530,7 @@ export const STRINGS: Record<string, Entry> = {
   ),
   'l.story.quote': e('«Канал дарылоонун алдында жаагымдын 3D рентгенин тартышты. Чийки маалыматты ача албайсың, атайын программа керек дешти. 800 DICOM файл».', '«Перед лечением каналов мне сделали 3D-рентген челюсти и сказали, что сырые данные я не открою — нужен специальный софт. Это 800 файлов DICOM».', '“Dentist did a 3D X-ray of my jaw before a root canal and said I wouldn’t be able to open the raw data, it needs specialized software. It’s 800 DICOM files.”'),
   'l.story.cite': e('Паоло Россон, X’теги пост (котормо)', 'Паоло Россон, пост в X (перевод)', 'Paolo Rosson, post on X'),
-  'l.story.aside': e('Тиш — көз карандысыз долбоор, посттун автору менен байланышы жок.', 'Тиш — независимый проект, не связан с автором поста.', 'Tish is an independent project, not affiliated with the author of the post.'),
+  'l.story.aside': e('Jawview — көз карандысыз долбоор, посттун автору менен байланышы жок.', 'Jawview — независимый проект, не связан с автором поста.', 'Jawview is an independent project, not affiliated with the author of the post.'),
 
   'l.feat.title': e('Сүрөт менен эмне кылса болот', 'Что можно делать со снимком', 'What you can do with your scan'),
   'l.feat.see': e('Көрүү', 'Смотреть', 'See'),
@@ -554,16 +554,16 @@ export const STRINGS: Record<string, Entry> = {
   'l.how.title': e('Клиниканын дискин кантип ачуу керек', 'Как открыть диск из клиники', 'How to open the clinic’s disc'),
   'l.how.1t': e('Компьютерге көчүрүңүз', 'Скопируйте на компьютер', 'Copy it to your computer'),
   'l.how.1': e('Дискти же флешканы салып, ичиндегисин толугу менен көчүрүңүз. Дисктен 800 файл абдан жай окулат.', 'Вставьте диск или флешку и скопируйте всё содержимое. С диска 800 файлов читаются очень долго.', 'Insert the disc or USB stick and copy everything. Reading 800 files straight off a disc is very slow.'),
-  'l.how.2t': e('Тишти ачыңыз', 'Откройте Тиш', 'Open Tish'),
+  'l.how.2t': e('Jawview\'ду ачыңыз', 'Откройте Jawview', 'Open Jawview'),
   'l.how.2': e('Ушул сайттан же жүктөлүп алынган офлайн-файлдан. Орнотуунун кереги жок.', 'С этого сайта или из скачанного офлайн-файла. Устанавливать ничего не нужно.', 'From this site or from the downloaded offline file. Nothing to install.'),
   'l.how.3t': e('Папканы сүйрөп келиңиз', 'Перетащите папку', 'Drop the folder'),
-  'l.how.3': e('Бүт папканы. Тиш сүрөттү өзү табат, ал эми .exe программаларын жана ашыкча файлдарды өткөрүп жиберет.', 'Всю папку целиком. Тиш сам найдёт снимок и пропустит программы .exe и лишние файлы.', 'The whole folder. Tish finds the scan and skips .exe programs and other files.'),
+  'l.how.3': e('Бүт папканы. Jawview сүрөттү өзү табат, ал эми .exe программаларын жана ашыкча файлдарды өткөрүп жиберет.', 'Всю папку целиком. Jawview сам найдёт снимок и пропустит программы .exe и лишние файлы.', 'The whole folder. Jawview finds the scan and skips .exe programs and other files.'),
 
   'l.priv.title': e('Сүрөт компьютериңизден чыкпайт', 'Снимок не покидает ваш компьютер', 'Your scan never leaves your computer'),
   'l.priv.p1': e(
-    'Тиш браузердин ичинде иштейт. Файлдар дискиңизден окулат жана эч жакка жөнөтүлбөйт: баракта аларды жүктөй турган сервер жок, ал эми коопсуздук эрежеси тармакка суроо жиберүүгө тыюу салат.',
-    'Тиш работает внутри браузера. Файлы читаются с вашего диска и никуда не отправляются: у страницы нет сервера, куда их загрузить, а правило безопасности запрещает ей любые сетевые запросы.',
-    'Tish runs inside your browser. Files are read from your disk and sent nowhere: there is no server to upload to, and a security rule blocks the page from making any network requests.',
+    'Jawview браузердин ичинде иштейт. Файлдар дискиңизден окулат жана эч жакка жөнөтүлбөйт: баракта аларды жүктөй турган сервер жок, ал эми коопсуздук эрежеси тармакка суроо жиберүүгө тыюу салат.',
+    'Jawview работает внутри браузера. Файлы читаются с вашего диска и никуда не отправляются: у страницы нет сервера, куда их загрузить, а правило безопасности запрещает ей любые сетевые запросы.',
+    'Jawview runs inside your browser. Files are read from your disk and sent nowhere: there is no server to upload to, and a security rule blocks the page from making any network requests.',
   ),
   'l.priv.p2': e(
     'Офлайн-версия — бир HTML файл. Аны флешкага салып, интернетсиз ачса болот: Нарында да, Тоо-Ашуу ашуусунда да.',
@@ -573,7 +573,7 @@ export const STRINGS: Record<string, Entry> = {
   'l.priv.download': e('Офлайн-версияны жүктөп алуу', 'Скачать офлайн-версию', 'Download the offline version'),
   'l.priv.check': e('Текшерүү оңой: интернетти өчүрүп, сүрөттү ачыңыз.', 'Проверить просто: выключите интернет и откройте снимок.', 'Easy to check: turn off the internet and open your scan.'),
 
-  'l.clinic.title': e('Тишти бейтаптын дискине сүрөт менен кошо салыңыз', 'Кладите Тиш на диск пациента вместе со снимком', 'Put Tish on the patient’s disc next to the scan'),
+  'l.clinic.title': e('Jawview\'ду бейтаптын дискине сүрөт менен кошо салыңыз', 'Кладите Jawview на диск пациента вместе со снимком', 'Put Jawview on the patient’s disc next to the scan'),
   'l.clinic.p': e(
     'Бейтаптар «муну кантип ачам» деп чалбай калышат. Офлайн-версияны жүктөп алып, DICOM папкасынын жанына жазыңыз. Ал Windows, macOS жана Linux’та, Chrome, Edge же Firefox’то ачылат.',
     'Пациенты перестанут звонить с вопросом «как это открыть». Скачайте офлайн-версию и записывайте рядом с папкой DICOM. Она открывается на Windows, macOS и Linux в Chrome, Edge или Firefox.',
@@ -581,22 +581,22 @@ export const STRINGS: Record<string, Entry> = {
   ),
 
   'l.faq.title': e('Суроолор', 'Вопросы', 'Questions'),
-  'l.faq.q1': e('Тиш дарыгердин ордун басабы?', 'Тиш заменяет врача?', 'Does Tish replace a dentist?'),
-  'l.faq.a1': e('Жок. Тиш сүрөттү көрүүгө жана суроолорду даярдоого жардам берет. Диагнозду дарыгер коёт.', 'Нет. Тиш помогает посмотреть снимок и подготовить вопросы. Диагноз ставит врач.', 'No. Tish helps you look at the scan and prepare questions. Your dentist makes the diagnosis.'),
+  'l.faq.q1': e('Jawview дарыгердин ордун басабы?', 'Jawview заменяет врача?', 'Does Jawview replace a dentist?'),
+  'l.faq.a1': e('Жок. Jawview сүрөттү көрүүгө жана суроолорду даярдоого жардам берет. Диагнозду дарыгер коёт.', 'Нет. Jawview помогает посмотреть снимок и подготовить вопросы. Диагноз ставит врач.', 'No. Jawview helps you look at the scan and prepare questions. Your dentist makes the diagnosis.'),
   'l.faq.q2': e('Кандай файлдар туура келет?', 'Какие файлы подходят?', 'Which files work?'),
   'l.faq.a2': e('КЛКТ жана КТ DICOM файлдары: жүздөгөн кесилиши бар папка же бир көп кадрлуу файл. Кысылбаган жана RLE форматтары колдоого алынат; JPEG 2000 кийинки версияда болот.', 'DICOM с КЛКТ и КТ: папка с сотнями срезов или один многокадровый файл. Поддерживаются несжатые файлы и RLE; JPEG 2000 — в следующей версии.', 'DICOM from CBCT and CT: a folder of hundreds of slices or one multi-frame file. Uncompressed and RLE files work; JPEG 2000 is next.'),
   'l.faq.q3': e('Маалыматым бир жакка жөнөтүлөбү?', 'Мои данные куда-то отправляются?', 'Is my data sent anywhere?'),
   'l.faq.a3': e('Жок. Баары браузериңизде иштейт. Тиштер боюнча белгилер да ушул компьютерде гана сакталат.', 'Нет. Всё работает в вашем браузере. Заметки по зубам тоже хранятся только на этом компьютере.', 'No. Everything runs in your browser. Tooth notes are stored on this computer only.'),
   'l.faq.q4': e('Телефондо иштейби?', 'Работает на телефоне?', 'Does it work on a phone?'),
   'l.faq.a4': e('Демо ачылат, бирок чыныгы сүрөт жүздөгөн мегабайтты ээлейт. Компьютер же планшет ыңгайлуураак.', 'Демо откроется, но настоящий снимок занимает сотни мегабайт. Удобнее на компьютере или планшете.', 'The demo opens, but a real scan takes hundreds of megabytes. A computer or tablet works better.'),
-  'l.faq.q5': e('Эмне үчүн «Тиш»?', 'Почему «Тиш»?', 'Why “Tish”?'),
-  'l.faq.a5': e('«Тиш» кыргызча — тиш. Логотип — түндүк: боз үйдүн чокусу, Кыргызстандын желегинде бар. Анын сызыктары кесилиштердин кайчылашына окшош.', '«Тиш» по-кыргызски — зуб. Логотип — тюндюк, купол юрты с флага Кыргызстана: его перекрещённые линии похожи на перекрестие срезов.', '“Tish” is Kyrgyz for “tooth”. The logo is the tunduk, the yurt crown from Kyrgyzstan’s flag: its crossed lines look like a slice crosshair.'),
+  'l.faq.q5': e('Эмне үчүн «Jawview»?', 'Почему «Jawview»?', 'Why “Jawview”?'),
+  'l.faq.a5': e('Jaw — англисче «жаак», view — «көрүү». Логотип — түндүк: боз үйдүн чокусу, Кыргызстандын желегинде бар. Анын сызыктары кесилиштердин кайчылашына окшош.', 'Jaw по-английски — челюсть, view — смотреть. Логотип — тюндюк, купол юрты с флага Кыргызстана: его перекрещённые линии похожи на перекрестие срезов.', '“Jaw” plus “view”: a way to look at your jaw scan. The logo is the tunduk, the yurt crown from Kyrgyzstan’s flag: its crossed lines look like a slice crosshair.'),
 
   'l.foot.sample': e("Ушул беттеги жана көрүүчү программадагы демо-сүрөт — ачык STS-3D-Tooth топтомунан (Wang et al., Scientific Data, 2025), CC BY 4.0 лицензиясы.", "Демо-снимок на этой странице и в просмотрщике — из открытого набора STS-3D-Tooth (Wang et al., Scientific Data, 2025), лицензия CC BY 4.0.", "The demo scan on this page and in the viewer comes from the open STS-3D-Tooth dataset (Wang et al., Scientific Data, 2025), licensed CC BY 4.0."),
   'l.foot.disclaimer': e(
-    'Тиш — медициналык буюм эмес. Диагноз коюу жана дарылоону пландаштыруу үчүн колдонулбайт.',
-    'Тиш — не медицинское изделие. Не для диагностики и планирования лечения.',
-    'Tish is not a medical device. Not for diagnosis or treatment planning.',
+    'Jawview — медициналык буюм эмес. Диагноз коюу жана дарылоону пландаштыруу үчүн колдонулбайт.',
+    'Jawview — не медицинское изделие. Не для диагностики и планирования лечения.',
+    'Jawview is not a medical device. Not for diagnosis or treatment planning.',
   ),
   'l.foot.made': e('Кыргызстанда жасалган', 'Сделано в Кыргызстане', 'Made in Kyrgyzstan'),
   'l.foot.ky': e('Кыргызча котормо эне тилинде сүйлөгөн адамдын текшерүүсүн күтүп жатат.', 'Кыргызский перевод ждёт вычитки носителем языка.', 'The Kyrgyz translation is awaiting review by a native speaker.'),
@@ -626,13 +626,13 @@ export const STRINGS: Record<string, Entry> = {
   '3d.mouthOpen': e('Оозду ачуу', 'Открыть рот', 'Open mouth'),
   '3d.mouthClose': e('Оозду жабуу', 'Закрыть рот', 'Close mouth'),
   '3d.startOver': e('Баштапкы көрүнүш', 'Исходный вид', 'Reset view'),
-  '3d.howtoSimple': e('Буруу үчүн сүйрөңүз. Тишти басыңыз — программа аны жакындан көрсөтөт.', 'Тяните, чтобы повернуть. Нажмите на зуб — Тиш покажет его ближе.', 'Drag to turn. Tap a tooth and Tish brings it closer.'),
+  '3d.howtoSimple': e('Буруу үчүн сүйрөңүз. Тишти басыңыз — программа аны жакындан көрсөтөт.', 'Тяните, чтобы повернуть. Нажмите на зуб — Jawview покажет его ближе.', 'Drag to turn. Tap a tooth and Jawview brings it closer.'),
   's.title': e('Эмне кылгыңыз келет?', 'Что вы хотите сделать?', 'What would you like to do?'),
   's.ask': e('Кайсы тиш тынчсыздандырат — белгилөө', 'Отметить, где беспокоит', 'Mark what bothers you'),
-  's.askSub': e('Программа бир нече жөнөкөй суроо берип, ошол тишти табат. Номерин билүүнүн кереги жок.', 'Тиш задаст несколько простых вопросов и найдёт этот зуб. Номер знать не нужно.', 'Tish asks a few simple questions and finds the tooth. No need to know its number.'),
+  's.askSub': e('Программа бир нече жөнөкөй суроо берип, ошол тишти табат. Номерин билүүнүн кереги жок.', 'Jawview задаст несколько простых вопросов и найдёт этот зуб. Номер знать не нужно.', 'Jawview asks a few simple questions and finds the tooth. No need to know its number.'),
   's.doctor': e('Дарыгерге көрсөтүү', 'Показать врачу', 'Show your dentist'),
   's.doctorSub': e('Сүрөттөр жана белгилериңиз бир баракта. Басып чыгарыңыз же PDF кылып сактаңыз.', 'Снимки и ваши отметки на одном листе. Распечатайте или сохраните в PDF.', 'Images and your marks on one page. Print it or save it as PDF.'),
-  's.tip': e('Моделди чычкан же манжа менен буруңуз. Каалаган тишти басыңыз — программа аны жакындан көрсөтөт.', 'Поворачивайте модель мышью или пальцем. Нажмите на любой зуб — Тиш приблизит его.', 'Turn the model with the mouse or a finger. Tap any tooth and Tish zooms in on it.'),
+  's.tip': e('Моделди чычкан же манжа менен буруңуз. Каалаган тишти басыңыз — программа аны жакындан көрсөтөт.', 'Поворачивайте модель мышью или пальцем. Нажмите на любой зуб — Jawview приблизит его.', 'Turn the model with the mouse or a finger. Tap any tooth and Jawview zooms in on it.'),
   's.more': e('Толук көрүнүш: кесилиштер, панорама, өлчөө', 'Подробный вид для врача: срезы, панорама, измерения', 'Detailed view for the dentist: slices, panorama, measuring'),
   's.subNick': e('Элдик аты — «{nick}». Дарыгер аны «{n}-тиш» дейт.', 'В народе — «{nick}». Врач назовёт его «зуб {n}».', 'Your dentist calls it tooth {n}.'),
   's.subPlain': e('Дарыгер аны «{n}-тиш» дейт.', 'Врач назовёт его «зуб {n}».', 'Your dentist calls it tooth {n}.'),
@@ -641,9 +641,9 @@ export const STRINGS: Record<string, Entry> = {
   's.textPh': e('Өз сөзүңүз менен, мисалы: бир жумадан бери', 'Своими словами, например: началось неделю назад', 'In your own words, e.g. started a week ago'),
   's.isolate': e('Аны гана көрсөтүү', 'Показать только его', 'Show only this tooth'),
   's.unknownTitle': e('Бул тиш', 'Этот зуб', 'This tooth'),
-  's.unknown': e('Программа бул кайсы тиш экенин азырынча билбейт. Ал кайсы жерде экенин айтыңыз — номери ушул тишке бекитилет.', 'Тиш пока не знает, какой это зуб. Подскажите, где он, — и номер закрепится за ним.', 'Tish doesn’t know which tooth this is yet. Tell it where it is and the number will stick.'),
-  's.unknownGo': e('Кайсы тиш экенин айтуу', 'Подсказать, какой это зуб', 'Tell Tish which tooth'),
-  's.assignHint': e('Программа бул тишти моделден таба элек. Аны моделден басыңыз.', 'Тиш ещё не нашёл этот зуб на модели. Нажмите на него на модели.', 'Tish hasn’t found this tooth on the model yet. Tap it on the model.'),
+  's.unknown': e('Программа бул кайсы тиш экенин азырынча билбейт. Ал кайсы жерде экенин айтыңыз — номери ушул тишке бекитилет.', 'Jawview пока не знает, какой это зуб. Подскажите, где он, — и номер закрепится за ним.', 'Jawview doesn’t know which tooth this is yet. Tell it where it is and the number will stick.'),
+  's.unknownGo': e('Кайсы тиш экенин айтуу', 'Подсказать, какой это зуб', 'Tell Jawview which tooth'),
+  's.assignHint': e('Программа бул тишти моделден таба элек. Аны моделден басыңыз.', 'Jawview ещё не нашёл этот зуб на модели. Нажмите на него на модели.', 'Jawview hasn’t found this tooth on the model yet. Tap it on the model.'),
   's.notOnScan': e('Бул тиш сүрөттө жок. Белгини баары бир коюуга болот.', 'Этого зуба нет на снимке. Отметку всё равно можно поставить.', 'This tooth isn’t on the scan. You can still add a mark.'),
   's.done': e('Даяр', 'Готово', 'Done'),
   'sts.pain': e('Ооруйт же тынчсыздандырат', 'Болит или беспокоит', 'Hurts or bothers me'),
@@ -670,12 +670,12 @@ export const STRINGS: Record<string, Entry> = {
   'w.backSub': e('чайноочу тиштер', 'жевательные зубы', 'chewing teeth'),
   'w.frontSub': e('күрөк жана соёо тиштер', 'резцы и клыки', 'incisors and canines'),
   'w.tooth': e('Кайсы тиш?', 'Какой зуб?', 'Which tooth?'),
-  'w.toothHint': e('Тиштер ортодон артка карай. Басыңыз — ал моделде көрсөтүлөт.', 'Зубы по порядку — от середины назад. Нажмите, и Тиш покажет его на модели.', 'Teeth in order, from the middle backwards. Tap one and Tish shows it on the model.'),
+  'w.toothHint': e('Тиштер ортодон артка карай. Басыңыз — ал моделде көрсөтүлөт.', 'Зубы по порядку — от середины назад. Нажмите, и Jawview покажет его на модели.', 'Teeth in order, from the middle backwards. Tap one and Jawview shows it on the model.'),
   'w.toothHintFront': e('Солдон оңго — моделде көрүнгөндөй.', 'Слева направо — как на модели перед вами.', 'Left to right, as on the model in front of you.'),
   'w.notSure': e('Так билбейм — моделден өзүм көрсөтөм', 'Не знаю точно — покажу на модели', 'Not sure; I’ll point at the model'),
   'w.notSureToast': e('Моделден ошол тишти басыңыз', 'Нажмите на этот зуб на модели', 'Tap that tooth on the model'),
   'w.wrong': e('Бул ал эмес — башкасын тандоо', 'Не тот зуб — выбрать другой', 'Wrong tooth; pick another'),
-  'w.pickHint': e('Моделди буруп, керектүү тишти таап, басыңыз. Программа кайсы тиш экенин өзү аныктайт.', 'Покрутите модель, найдите нужный зуб и нажмите на него. Тиш сам поймёт, какой это зуб.', 'Turn the model, find the tooth and tap it. Tish will work out which tooth it is.'),
+  'w.pickHint': e('Моделди буруп, керектүү тишти таап, басыңыз. Программа кайсы тиш экенин өзү аныктайт.', 'Покрутите модель, найдите нужный зуб и нажмите на него. Jawview сам поймёт, какой это зуб.', 'Turn the model, find the tooth and tap it. Jawview will work out which tooth it is.'),
   'w.pickList': e('Тизмеден тандоо', 'Выбрать из списка', 'Choose from the list'),
   'w.saved': e('Белги сакталды', 'Отметка сохранена', 'Mark saved'),
   'w.savedText': e('{tooth}: {status}. Ал дарыгер үчүн отчётко кирет.', '{tooth}: {status}. Она попадёт в отчёт для врача.', '{tooth}: {status}. It goes into the report for your dentist.'),
@@ -701,8 +701,8 @@ export const STRINGS: Record<string, Entry> = {
   'tn.desc.4': e('Кичи азуу: тамакты чайнай баштайт.', 'Малый коренной зуб: начинает пережёвывать пищу.', 'A premolar: starts chewing food.'),
   'tn.desc.6': e('Чоң азуу: тамакты майдалайт.', 'Большой коренной зуб: перетирает пищу.', 'A molar: grinds food.'),
   'tn.desc.8': e('Акыл тиш: эң акыркы чыгат, баарында эле боло бербейт.', 'Зуб мудрости: растёт последним, есть не у всех.', 'A wisdom tooth: comes in last; not everyone has one.'),
-  'stour.1': e('Бул сиздин тиштериңиз 3D форматында. Буруу үчүн чычкан же манжа менен тартыңыз. Тишти басыңыз — программа аны жакындан көрсөтөт.', 'Это ваши зубы в 3D. Чтобы повернуть, тяните мышью или пальцем. Нажмите на зуб — Тиш покажет его ближе.', 'These are your teeth in 3D. Drag with the mouse or a finger to turn them. Tap a tooth and Tish brings it closer.'),
-  'stour.2': e('Тиш ооруйт, бирок номерин билбейсизби? Бул жерди басыңыз — программа бир нече суроо берип, ошол тишти табат.', 'Болит зуб, но не знаете его номер? Нажмите сюда — Тиш задаст несколько вопросов и найдёт этот зуб.', 'A tooth hurts but you don’t know its number? Tap here: Tish asks a few questions and finds it.'),
+  'stour.1': e('Бул сиздин тиштериңиз 3D форматында. Буруу үчүн чычкан же манжа менен тартыңыз. Тишти басыңыз — программа аны жакындан көрсөтөт.', 'Это ваши зубы в 3D. Чтобы повернуть, тяните мышью или пальцем. Нажмите на зуб — Jawview покажет его ближе.', 'These are your teeth in 3D. Drag with the mouse or a finger to turn them. Tap a tooth and Jawview brings it closer.'),
+  'stour.2': e('Тиш ооруйт, бирок номерин билбейсизби? Бул жерди басыңыз — программа бир нече суроо берип, ошол тишти табат.', 'Болит зуб, но не знаете его номер? Нажмите сюда — Jawview задаст несколько вопросов и найдёт этот зуб.', 'A tooth hurts but you don’t know its number? Tap here: Jawview asks a few questions and finds it.'),
   'stour.3': e('«Оозду ачуу» жаактарды ажыратат — чайноочу беттер көрүнөт.', '«Открыть рот» разводит челюсти — становятся видны жевательные поверхности.', '“Open mouth” moves the jaws apart so you can see the chewing surfaces.'),
   'stour.4': e('Белгилериңизди дарыгерге көрсөтүңүз: отчётту басып чыгарып же PDF кылып сактоого болот.', 'Покажите отметки врачу: отчёт можно распечатать или сохранить в PDF.', 'Show your marks to the dentist: print the report or save it as PDF.'),
   'stour.5': e('Дарыгерге кесилиштер жана панорама керек болот — алар бул жерде.', 'Врачу пригодятся срезы и панорама — они здесь.', 'Your dentist may want the slices and the panorama; they are here.'),
