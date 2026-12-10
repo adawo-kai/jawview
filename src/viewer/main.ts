@@ -242,7 +242,9 @@ async function openPhantom() {
   progress('phantom', 0, 1);
   await new Promise((r) => setTimeout(r, 30));
   phantom = await makePhantom(quality === 'lite' ? 'lite' : 'normal', (f) => progress('phantom', Math.round(f * 100), 100));
-  await useVolume(phantom);
+  const ph = phantom;
+  await useVolume(ph);
+  if (v.vol !== ph) return; // пока готовилось, открыли другой снимок — демо-заметки ему не нужны
   seedDemoNotes();
 }
 
@@ -267,11 +269,16 @@ async function useVolume(vol: Volume) {
   clearSelection();
   try {
     await prepare3D();
-    $$('#loadSteps li').forEach((li) => (li.dataset.state = 'done'));
+    if (v.vol === vol) $$('#loadSteps li').forEach((li) => (li.dataset.state = 'done'));
   } finally {
-    over.hidden = true;
-    over.classList.remove('over');
+    if (v.vol === vol) {
+      over.hidden = true;
+      over.classList.remove('over');
+    }
   }
+  // пока готовилось 3D, открыли другой снимок: остальное (вступление камеры, карта, экскурсия)
+  // сделает его вызов — иначе камера получила бы два вступления, а загрузка скрылась бы раньше времени
+  if (v.vol !== vol) return;
   setJaw('both');
   // один заметный момент: модель поворачивается к человеку
   if (renderer.ok && layout === '3d' && !reduceMotion()) renderer.intro();

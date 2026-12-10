@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { deflateRawSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { validNote } from '../src/viewer/core';
-import { parseDicom } from '../src/viewer/dicom';
+import { DicomError, parseDicom } from '../src/viewer/dicom';
 import { loadNifti, NiftiTooLarge } from '../src/viewer/nifti';
 import { makeNifti, makeZip } from './make';
 
@@ -106,7 +106,7 @@ describe('Deflated DICOM', () => {
   it('по-настоящему обрезанный поток — ошибка, а не «пустой» снимок', async () => {
     const z = deflateRawSync(body);
     const file = new Uint8Array(Buffer.concat([head, z.subarray(0, z.length >> 1)]));
-    await expect((async () => { const d = await parseDicom(file); d.frame(0, new Int16Array(d.rows * d.cols), 0); })()).rejects.toThrow();
+    await expect((async () => { const d = await parseDicom(file); d.frame(0, new Int16Array(d.rows * d.cols), 0); })()).rejects.toBeInstanceOf(DicomError);
   });
 });
 
@@ -120,7 +120,7 @@ describe('найдено второй проверкой', () => {
     }
   });
   it('Deflated DICOM: «бомба» отвергается понятной ошибкой с первой попытки', async () => {
-    const { parseDicom: parse, DicomError } = await import('../src/viewer/dicom');
+    const parse = parseDicom;
     const ts = '1.2.840.10008.1.2.1.99';
     const el = (e: number, vr: string, v: Buffer) => { const h = Buffer.alloc(8); h.writeUInt16LE(2, 0); h.writeUInt16LE(e, 2); h.write(vr, 4, 'latin1'); h.writeUInt16LE(v.length, 6); return Buffer.concat([h, v]); };
     const tsEl = el(0x10, 'UI', Buffer.from(ts, 'latin1'));

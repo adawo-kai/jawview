@@ -500,7 +500,8 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
     for (let k = 1; k <= tries && k < data.length; k++) {
       try { return await inflateOnce(data.subarray(0, data.length - k)); } catch (e2) { if (e2 instanceof DicomError) throw e2; }
     }
-    throw e;
+    // испорченный поток: браузер даёт TypeError без текста — отвечаем как остальные кодеки
+    throw new DicomError('decode', `Deflate: corrupt data (${e instanceof Error ? e.message || e.name : String(e)})`.slice(0, 120));
   }
 }
 
