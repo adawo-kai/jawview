@@ -432,14 +432,23 @@ export function autoNumber(v: Volume, thr: number, zOcc: number, upper: boolean,
   if (bound.length >= 2 && sgn && outerSplits()) number();
   function outerSplits(): boolean {
     const byPlace = [...bound].sort((x, y) => x.place - y.place);
-    const toSplit: { t: Tooth; side: number; own?: number }[] = [];
+    const toSplit: Tooth[] = [];
     for (const side of [-1, 1]) {
       const A = side < 0 ? byPlace[0] : byPlace[byPlace.length - 1];
       // кусок самого отмеченного зуба тоже может оказаться «двумя»: тогда отмеченный — внутренняя
       // половина (отметка должна в неё попасть), а внешняя — его сосед
       const own = anchorAt.find((x) => x.fdi === A.fdi)!;
       const mid = (A.slot.a + A.slot.b) / 2;
-      const ownSplit = side < 0 ? own.i > mid : own.i < mid;
+      let ownSplit = side < 0 ? own.i > mid : own.i < mid;
+      if (ownSplit) {
+        // разрез ищется по провалу плотности и может лечь по другую сторону отметки — тогда
+        // отмеченный зуб стал бы внешней половиной, и номера дальше сдвинулись бы. Проверяем до
+        // планирования, чтобы план не рассчитывал на невозможное деление. Внутренняя половина
+        // (к другим отметкам) — с большими индексами при side < 0; отметка ровно на разрезе
+        // относится к первому куску (так привязывает number())
+        const c = splitRange(m, A.slot.a, A.slot.b, 2)[0][1];
+        if (side < 0 ? own.i <= c : own.i > c) ownSplit = false;
+      }
       const seq: Slot[] = [];
       for (let i = slots.indexOf(A.slot) + (ownSplit ? 0 : side); i >= 0 && i < slots.length; i += side) seq.push(slots[i]);
       const step = sgn * side;
@@ -476,20 +485,10 @@ export function autoNumber(v: Volume, thr: number, zOcc: number, upper: boolean,
         return res;
       };
       const plan = best(0, ownSplit ? A.idx : A.idx + step);
-      plan.k.forEach((k, j) => { if (k === 2) toSplit.push({ t: seq[j] as Tooth, side, own: j === 0 && ownSplit ? own.i : undefined }); });
+      plan.k.forEach((k, j) => { if (k === 2) toSplit.push(seq[j] as Tooth); });
     }
-    let any = false;
-    for (const { t, side, own } of toSplit) {
-      const parts = splitRange(m, t.a, t.b, 2);
-      // кусок отмеченного зуба: разрез ищется по провалу плотности и может лечь по другую сторону
-      // отметки — тогда отмеченный зуб стал бы внешней половиной, и номера дальше сдвинулись бы.
-      // Внутренняя половина (к другим отметкам) — с большими индексами при side < 0; при равенстве
-      // отметка относится к первому куску
-      if (own !== undefined) { const c = parts[0][1]; if (side < 0 ? own <= c : own > c) continue; }
-      slots.splice(slots.indexOf(t), 1, ...parts.map(([a, b]): Slot => ({ kind: 'tooth', a, b })));
-      any = true;
-    }
-    return any;
+    for (const t of toSplit) splitSlot(t, 2);
+    return toSplit.length > 0;
   }
   if (bound.length < 2 || !sgn) return { ...empty, found: teeth.length, anchors: bound.length };
 
