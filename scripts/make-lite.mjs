@@ -72,6 +72,48 @@ function write(file, src, data) {
   fs.writeFileSync(path.join(outDir, file), gz);
   return gz.length;
 }
+// SMOOTH=σ (в вокселях результата): гауссово сглаживание снимка — для лендинга, где нужна гладкая
+// «скульптурная» челюсть без зерна мягких тканей и ступенек. Разметку зубов не трогает.
+const SIG = Number(process.env.SMOOTH ?? 0);
+if (SIG > 0) {
+  const R = Math.ceil(SIG * 2.5), ker = [];
+  for (let t = -R; t <= R; t++) ker.push(Math.exp(-(t * t) / (2 * SIG * SIG)));
+  const ks = ker.reduce((x, y) => x + y, 0);
+  let cur = Float32Array.from(outImg);
+  const dims = [ox, oy, oz], strides = [1, ox, ox * oy];
+  for (let ax = 0; ax < 3; ax++) {
+    const nxt = new Float32Array(cur.length), n = dims[ax], st = strides[ax];
+    for (let p = 0; p < cur.length; p++) {
+      const c = Math.floor(p / st) % n;
+      let acc = 0;
+      for (let t = -R; t <= R; t++) acc += ker[t + R] * cur[p + (Math.min(n - 1, Math.max(0, c + t)) - c) * st];
+      nxt[p] = acc / ks;
+    }
+    cur = nxt;
+  }
+  for (let p = 0; p < cur.length; p++) outImg[p] = Math.min(255, Math.round(cur[p] / Q) * Q);
+}
+// там же: границы зубов в разметке скругляем фильтром большинства 3×3×3 (иначе края зубов «лесенкой»)
+if (SIG > 0) {
+  const cnt = new Map();
+  for (let pass = 0; pass < 3; pass++) {
+    const src = Uint8Array.from(outLab);
+    for (let k = 1; k < oz - 1; k++) for (let j = 1; j < oy - 1; j++) for (let i = 1; i < ox - 1; i++) {
+      const o = i + ox * (j + oy * k);
+      cnt.clear();
+      let same = true;
+      for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const l = src[o + a + ox * (b + oy * c)];
+        if (l !== src[o]) same = false;
+        cnt.set(l, (cnt.get(l) ?? 0) + 1);
+      }
+      if (same) continue;
+      let best = src[o], bn = -1;
+      for (const [l, n] of cnt) if (n > bn) { bn = n; best = l; }
+      outLab[o] = best;
+    }
+  }
+}
 const a = write('cbct.nii.gz', img, outImg);
 const b = write('teeth.nii.gz', lab, outLab);
 console.log(`${ox}×${oy}×${oz}, шаг ${osp.toFixed(3)} мм; cbct ${(a / 1e6).toFixed(2)} МБ, teeth ${(b / 1e6).toFixed(2)} МБ`);

@@ -109,7 +109,7 @@ node --max-old-space-size=8000 scripts/make-sample.mjs Integrity_L_010_Image.nii
 node scripts/mark-metal.mjs out-010/
 node scripts/pack-sample.mjs out-010/ public/samples/sts-int-010/sample.js "STS-3D-Tooth Integrity_L_010" __tishSample010
 # лендинг: облегчённая копия снимка 010 и панорама в полном разрешении
-NO_METAL=1 node scripts/make-lite.mjs out-010/ lite/ 1.3 2   # металл приравнен к эмали
+NO_METAL=1 SMOOTH=1.2 node scripts/make-lite.mjs out-010/ lite/ 1.3 2   # металл = эмаль, сглаживание снимка и границ зубов
 node --max-old-space-size=8000 scripts/make-pano.mjs Integrity_L_010_Image.nii.gz Integrity_L_010_Mask.nii.gz pano.pgm 0.25   # панорама лендинга → src/landing/pano.jpg
 node scripts/pack-sample.mjs lite/ public/samples/sts-int-010/lite.js "STS-3D-Tooth Integrity_L_010 (lite)" __tishSampleLite010
 ```
