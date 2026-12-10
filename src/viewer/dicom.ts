@@ -464,31 +464,40 @@ function decodeRle(src: Uint8Array, n: number, bpp: number): Uint8Array {
  * потока, arrayBuffer, склейка с заголовком), поэтому 1 ГБ, а не 2–4 */
 const INFLATE_LIMIT = 1024 ** 3;
 
+const tooLarge = () => new DicomError('decode', 'Deflate: too large');
+
 async function inflateOnce(data: Uint8Array): Promise<Uint8Array> {
-  let n = 0;
+  // о превышении узнаём по флагу, а не по классу ошибки: Chrome подменяет ошибку потока
+  // в Response.arrayBuffer() на «Failed to fetch»
+  let n = 0, over = false;
   const cap = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, ctl) {
       n += chunk.byteLength;
-      if (n > INFLATE_LIMIT) ctl.error(new DicomError('decode', 'Deflate: too large'));
-      else ctl.enqueue(chunk);
+      if (n > INFLATE_LIMIT) { over = true; ctl.error(tooLarge()); } else ctl.enqueue(chunk);
     },
   });
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(cap);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  try {
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch (e) {
+    throw over ? tooLarge() : e;
+  }
 }
 
 /**
  * Байты после конца сжатого потока (выравнивание до чётной длины, мусор записывающей программы)
  * браузер считает ошибкой и при этом выбрасывает уже распакованное. Тогда распаковываем заново,
  * отрезая хвост по байту (обычно хватает одного). По-настоящему обрезанный поток так и не
- * распакуется — остаётся исходная ошибка.
+ * распакуется — остаётся исходная ошибка. Каждый повтор — полная распаковка, поэтому у большого
+ * файла пробуем только 1–2 байта: иначе обрезанный файл в сотни мегабайт разбирался бы минуты.
  */
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   try {
     return await inflateOnce(data);
   } catch (e) {
     if (e instanceof DicomError) throw e;
-    for (let k = 1; k <= 16 && k < data.length; k++) {
+    const tries = data.length > 32 * 1024 ** 2 ? 2 : 16;
+    for (let k = 1; k <= tries && k < data.length; k++) {
       try { return await inflateOnce(data.subarray(0, data.length - k)); } catch (e2) { if (e2 instanceof DicomError) throw e2; }
     }
     throw e;

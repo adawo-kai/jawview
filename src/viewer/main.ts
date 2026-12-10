@@ -307,6 +307,7 @@ async function openCompare(load: () => Promise<Volume>) {
   prog.textContent = t('cmp.loading');
   try {
     const vol = await load();
+    if (!renderer.ok) return; // 3D отказало, пока грузился снимок
     closeCompare();
     // контекст прежнего окна потерян — каждый раз новый canvas
     const cv = document.createElement('canvas');
@@ -321,6 +322,7 @@ async function openCompare(load: () => Promise<Volume>) {
     $<HTMLDialogElement>('compareDialog').close();
     prog.textContent = '';
     await r.setVolume(vol, quality, (f) => { $('q3dB').textContent = f < 1 ? t('3d.preparing', { p: Math.round(f * 100) }) : ''; });
+    if (!renderer.ok) { r.dispose(); closeCompare(); return; }
     const wl = wlPreset(vol, 'bone');
     r.setWindow(wl.center, wl.width);
     const info = teethFromLabels(vol);
@@ -1896,7 +1898,7 @@ function renderSimpleCard() {
     ${!fdi && selPoint ? `<button type="button" class="btn btn-primary s-wide" data-act="assign">${t('s.unknownGo')}</button>` : ''}
     ${fdi ? `<h4>${t('s.what')}</h4><div class="s-status">${statuses}</div>
       <h4>${t('s.symTitle')}</h4><div class="s-sym">${syms}</div>
-      <textarea id="sText" rows="2" placeholder="${escapeHtml(t('s.textPh'))}"></textarea>` : ''}
+      <textarea id="sText" rows="2" maxlength="5000" placeholder="${escapeHtml(t('s.textPh'))}"></textarea>` : ''}
     ${fdi ? `<button type="button" class="btn btn-link btn-sm s-remove" data-act="remove" hidden>${t('s.remove')}</button>` : ''}
     <div class="s-actions">
       ${selPoint && !(fdi && isAbsent(fdi)) ? `<button type="button" class="btn btn-ghost btn-sm" data-act="iso" aria-pressed="false">${t('s.isolate')}</button>` : '<span></span>'}

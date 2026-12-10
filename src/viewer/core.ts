@@ -27,9 +27,10 @@ export function validNote(n: unknown): n is ToothNote {
   if (!n || typeof n !== 'object') return false;
   const x = n as Record<string, unknown>;
   const fdi = x.fdi;
-  if (typeof fdi !== 'number' || !Number.isInteger(fdi) || fdi < 11 || fdi > 48 || fdi % 10 < 1 || fdi % 10 > 8) return false;
+  // номер — целое число (в разметке NIfTI бывают и молочные 51–85, и свои номера до 255)
+  if (typeof fdi !== 'number' || !Number.isInteger(fdi) || fdi < 1 || fdi > 255) return false;
   if (!TOOTH_STATUSES.includes(x.status as ToothStatus)) return false;
-  if (typeof x.text !== 'string' || x.text.length > 5000) return false;
+  if (typeof x.text !== 'string' || x.text.length > 100_000) return false;
   if (typeof x.updated !== 'number' || !Number.isFinite(x.updated)) return false;
   if (x.sym !== undefined && !(Array.isArray(x.sym) && x.sym.every((s) => (SYMPTOMS as readonly unknown[]).includes(s)))) return false;
   if (x.pos !== undefined && !(Array.isArray(x.pos) && x.pos.length === 3 && x.pos.every((c) => typeof c === 'number' && Number.isFinite(c)))) return false;

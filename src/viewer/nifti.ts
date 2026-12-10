@@ -1,6 +1,7 @@
 // Чтение NIfTI-1 (.nii / .nii.gz) — формат исследовательских наборов КЛКТ.
 // Ориентацию берём из sform/qform и приводим к осям LPS, как у DICOM.
 import { finalizeVolume, type Volume, type VolumeMeta } from './volume';
+import { timeSlicer } from './yield';
 
 export const isNifti = (name: string) => /\.nii(\.gz)?$/i.test(name);
 
@@ -9,6 +10,8 @@ export class NiftiTooLarge extends Error {
   constructor(public voxels: number) { super('NIfTI: too large'); }
 }
 
+/** Больше 2 ГБ сырых данных не распаковываем: float64 при том же числе вокселей вчетверо тяжелее int16 */
+const MAX_BYTES = 2 * 1024 ** 3;
 const BYTES: Record<number, number> = { 2: 1, 256: 1, 4: 2, 512: 2, 8: 4, 768: 4, 16: 4, 64: 8 };
 
 /** Сколько байт должен занимать файл по заголовку (и сколько в нём вокселей) */
@@ -20,7 +23,11 @@ function declaredSize(h: Uint8Array): { size: number; voxels: number } {
   const voxels = [1, 2, 3].reduce((a, i) => a * Math.max(1, dv.getInt16(40 + i * 2, le)), 1);
   const bpv = BYTES[dv.getInt16(70, le)];
   if (!bpv) throw new Error(`NIfTI datatype ${dv.getInt16(70, le)} is not supported`);
-  const off = Math.max(352, Math.round(dv.getFloat32(108, le)));
+  const vox = dv.getFloat32(108, le);
+  // данные начинаются сразу после заголовка и расширений — дальше 16 МБ им быть незачем;
+  // огромное смещение иначе заставило бы распаковать весь поток
+  if (!Number.isFinite(vox) || vox > 16 * 1024 ** 2) throw new Error('NIfTI: bad data offset');
+  const off = Math.max(352, Math.round(vox));
   return { size: off + voxels * bpv, voxels };
 }
 
@@ -48,7 +55,7 @@ async function gunzipIfNeeded(buf: ArrayBuffer, maxVoxels: number): Promise<Arra
       if (need === Infinity && got >= 352) {
         const head = chunks.length === 1 ? chunks[0] : concat(chunks, 352);
         const d = declaredSize(head);
-        if (d.voxels > maxVoxels) throw new NiftiTooLarge(d.voxels);
+        if (d.voxels > maxVoxels || d.size > MAX_BYTES) throw new NiftiTooLarge(d.voxels);
         need = d.size;
       }
     }
@@ -143,21 +150,25 @@ function parse(buf: ArrayBuffer): Raw {
   return { dims, spacing, map, n, read: (i) => g(off + i * bpv) * slope + inter };
 }
 
-/** Переставить массив в порядок LPS (x быстрее всех) */
-function reorder<T extends Int16Array | Uint8Array>(raw: Raw, out: T, conv: (v: number) => number) {
+/** Переставить массив в порядок LPS (x быстрее всех). Кусками: снимок в сотни мегабайт
+ * переставляется секунды, а страница всё это время должна отвечать */
+async function reorder<T extends Int16Array | Uint8Array>(raw: Raw, out: T, conv: (v: number) => number): Promise<T> {
+  const slice = timeSlicer();
   const src = [raw.dims[raw.map[0].w], raw.dims[raw.map[1].w], raw.dims[raw.map[2].w]];
   const [nx, ny] = raw.dims;
   const stride = [1, nx, nx * ny];
+  // смещение в выходном массиве складывается из трёх слагаемых — по одному на ось исходного
+  const tab = [0, 1, 2].map((ax) => {
+    const m = raw.map[ax], t = new Float64Array(src[ax]);
+    for (let i = 0; i < src[ax]; i++) t[i] = (m.s > 0 ? i : src[ax] - 1 - i) * stride[m.w];
+    return t;
+  });
+  const [tA, tB, tC] = tab;
   let p = 0;
-  for (let c = 0; c < src[2]; c++) for (let b = 0; b < src[1]; b++) for (let a = 0; a < src[0]; a++, p++) {
-    const idx = [a, b, c];
-    let o = 0;
-    for (let ax = 0; ax < 3; ax++) {
-      const m = raw.map[ax];
-      const v = m.s > 0 ? idx[ax] : src[ax] - 1 - idx[ax];
-      o += v * stride[m.w];
-    }
-    out[o] = conv(raw.read(p));
+  for (let c = 0; c < src[2]; c++) for (let b = 0; b < src[1]; b++) {
+    if (slice.due()) await slice.yield();
+    const base = tB[b] + tC[c];
+    for (let a = 0; a < src[0]; a++, p++) out[base + tA[a]] = conv(raw.read(p));
   }
   return out;
 }
@@ -169,7 +180,7 @@ export async function loadNifti(file: Blob, name = 'volume.nii.gz', labelsFile?:
   let mn = Infinity, mx = -Infinity;
   for (let i = 0; i < raw.n; i += 97) { const v = raw.read(i); if (v < mn) mn = v; if (v > mx) mx = v; }
   const k = mx <= 2 ? 3000 : 1;
-  const data = reorder(raw, new Int16Array(raw.n), (v) => Math.max(-32768, Math.min(32767, Math.round(v * k))));
+  const data = await reorder(raw, new Int16Array(raw.n), (v) => Math.max(-32768, Math.min(32767, Math.round(v * k))));
   const hu = k === 1 && mn < -500 && mn > -1100 && mx > 1000;
   const meta: VolumeMeta = { modality: 'CT', seriesDescription: name, fileCount: 1, warnings: [], studyUid: `nifti:${name}:${raw.dims.join('x')}` };
   const vol = finalizeVolume(data, raw.dims, raw.spacing, hu, meta);
@@ -177,7 +188,7 @@ export async function loadNifti(file: Blob, name = 'volume.nii.gz', labelsFile?:
     // разметка зубов необязательна: не того размера или испорченная — просто без неё
     try {
       const lr = parse(await gunzipIfNeeded(await labelsFile.arrayBuffer(), raw.n));
-      if (lr.dims.join() === raw.dims.join()) vol.labels = reorder(lr, new Uint8Array(lr.n), (v) => v);
+      if (lr.dims.join() === raw.dims.join()) vol.labels = await reorder(lr, new Uint8Array(lr.n), (v) => v);
     } catch { /* без разметки */ }
   }
   return vol;

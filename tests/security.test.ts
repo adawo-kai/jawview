@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { validNote } from '../src/viewer/core';
 import { parseDicom } from '../src/viewer/dicom';
 import { loadNifti, NiftiTooLarge } from '../src/viewer/nifti';
-import { makeNifti } from './make';
+import { makeNifti, makeZip } from './make';
 
 describe('заметки из хранилища (в Chromium все file://-страницы делят одно localStorage)', () => {
   const good = { fdi: 46, status: 'pain', text: 'болит на холодное', updated: 1 };
@@ -16,7 +16,10 @@ describe('заметки из хранилища (в Chromium все file://-с�
   it('разметку в статусе и прочий мусор отбрасывает', () => {
     expect(validNote({ ...good, status: 'pain"><img src=x onerror=alert(1)>' })).toBe(false);
     expect(validNote({ ...good, fdi: '46"><b>1' })).toBe(false);
-    expect(validNote({ ...good, fdi: 49 })).toBe(false);
+    expect(validNote({ ...good, fdi: 256 })).toBe(false);
+    expect(validNote({ ...good, fdi: 0 })).toBe(false);
+    expect(validNote({ ...good, fdi: 75 })).toBe(true); // молочный зуб из разметки NIfTI
+    expect(validNote({ ...good, text: 'а'.repeat(6000) })).toBe(true); // длинная заметка не теряется
     expect(validNote({ ...good, fdi: 46.5 })).toBe(false);
     expect(validNote({ ...good, text: { toString: 1 } })).toBe(false);
     expect(validNote({ ...good, sym: ['cold', '<i>'] })).toBe(false);
@@ -104,5 +107,39 @@ describe('Deflated DICOM', () => {
     const z = deflateRawSync(body);
     const file = new Uint8Array(Buffer.concat([head, z.subarray(0, z.length >> 1)]));
     await expect((async () => { const d = await parseDicom(file); d.frame(0, new Int16Array(d.rows * d.cols), 0); })()).rejects.toThrow();
+  });
+});
+
+describe('найдено второй проверкой', () => {
+  it('NIfTI: огромное или нечисловое смещение данных — отказ без распаковки всего потока', async () => {
+    for (const off of [1e30, NaN, 64 * 1024 ** 2]) {
+      const h = header([1, 1, 1]);
+      new DataView(h.buffer).setFloat32(108, off, true);
+      const gz = gzipSync(Buffer.concat([h, Buffer.alloc(8 << 20)]));
+      await expect(loadNifti(new Blob([gz]), 'off.nii.gz')).rejects.toThrow(/offset/);
+    }
+  });
+  it('Deflated DICOM: «бомба» отвергается понятной ошибкой с первой попытки', async () => {
+    const { parseDicom: parse, DicomError } = await import('../src/viewer/dicom');
+    const ts = '1.2.840.10008.1.2.1.99';
+    const el = (e: number, vr: string, v: Buffer) => { const h = Buffer.alloc(8); h.writeUInt16LE(2, 0); h.writeUInt16LE(e, 2); h.write(vr, 4, 'latin1'); h.writeUInt16LE(v.length, 6); return Buffer.concat([h, v]); };
+    const tsEl = el(0x10, 'UI', Buffer.from(ts, 'latin1'));
+    const len = Buffer.alloc(4); len.writeUInt32LE(tsEl.length);
+    // 1 ГБ + 1 МБ нулей: deflate сжимает их примерно в мегабайт
+    const z = deflateRawSync(Buffer.alloc((1024 + 1) * 1024 ** 2), { level: 9 });
+    const file = new Uint8Array(Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), el(0, 'UL', len), tsEl, z]));
+    const err = await parse(file).catch((e) => e);
+    expect(err).toBeInstanceOf(DicomError);
+    expect(String(err.message)).toMatch(/too large/);
+  }, 60000);
+  it('ZIP64: запись с испорченным огромным размером пропускается, архив читается', async () => {
+    const z = makeZip(['a', 'b', 'c'].map((n) => ({ name: n + '.dcm', data: new Uint8Array(100).fill(9) })), true);
+    // в поле ZIP64 первой записи (deflate) — «размер без сжатия» 2^40
+    const buf = Buffer.from(z);
+    const x = buf.indexOf(Buffer.from([0x01, 0x00, 0x18, 0x00]));
+    new DataView(z.buffer).setBigUint64(x + 4, 2n ** 40n, true);
+    const { unzip } = await import('../src/viewer/unzip');
+    const out = await unzip(new File([z], 'x.zip'));
+    expect(out.map((f) => f.name)).toEqual(['b.dcm', 'c.dcm']);
   });
 });

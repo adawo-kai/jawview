@@ -80,6 +80,8 @@ export async function unzip(zip: File, skip: (name: string) => boolean = () => f
     if (method !== 0 && method !== 8) continue;
     // поле ZIP64 испорчено или его нет — пропускаем только эту запись
     if (csize < 0 || usize < 0 || local < 0 || local + 30 > zip.size) continue;
+    // запись больше всей границы — испорченное поле размера: пропускаем только её
+    if ((method === 0 ? csize : usize) > UNZIP_LIMIT) continue;
     total += method === 0 ? csize : usize;
     if (total > UNZIP_LIMIT) throw new Error('zip: archive is too large');
     const lh = new DataView(await zip.slice(local, local + 30).arrayBuffer());
