@@ -1,0 +1,53 @@
+// Сборка тестовых файлов в памяти: ZIP и NIfTI (для loader- и fuzz-тестов)
+import { crc32, deflateRawSync } from 'node:zlib';
+
+/** Минимальный ZIP: часть файлов «stored», часть — deflate */
+export function makeZip(entries: { name: string; data: Uint8Array }[]): Uint8Array<ArrayBuffer> {
+  const local: Buffer[] = [], central: Buffer[] = [];
+  let off = 0;
+  entries.forEach(({ name, data }, i) => {
+    const deflate = i % 2 === 0;
+    const body = deflate ? deflateRawSync(data) : Buffer.from(data);
+    const nm = Buffer.from(name);
+    const crc = crc32(data);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(deflate ? 8 : 0, 8);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(deflate ? 8 : 0, 10);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28);
+    ch.writeUInt32LE(off, 42);
+    local.push(lh, nm, body);
+    central.push(ch, nm);
+    off += 30 + nm.length + body.length;
+  });
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Uint8Array.from(Buffer.concat([...local, cd, end]));
+}
+
+/** NIfTI-1: int16, оси RAS с заданным знаком по X (проверка перестановки в LPS) */
+export function makeNifti(dims: [number, number, number], fill: (i: number, j: number, k: number) => number, flipX = false, dt: 4 | 16 = 4): Uint8Array<ArrayBuffer> {
+  const [nx, ny, nz] = dims;
+  const bpv = dt === 4 ? 2 : 4;
+  const buf = new ArrayBuffer(352 + nx * ny * nz * bpv);
+  const dv = new DataView(buf);
+  dv.setInt32(0, 348, true);
+  [3, nx, ny, nz, 1, 1, 1, 1].forEach((v, i) => dv.setInt16(40 + i * 2, v, true));
+  dv.setInt16(70, dt, true);
+  dv.setInt16(72, bpv * 8, true);
+  [1, 0.4, 0.4, 0.5].forEach((v, i) => dv.setFloat32(76 + i * 4, v, true));
+  dv.setFloat32(108, 352, true);
+  dv.setFloat32(112, 1, true);
+  dv.setInt16(254, 1, true); // sform
+  const srow = [[flipX ? -0.4 : 0.4, 0, 0, 0], [0, 0.4, 0, 0], [0, 0, 0.5, 0]];
+  srow.forEach((r, ri) => r.forEach((v, c) => dv.setFloat32(280 + ri * 16 + c * 4, v, true)));
+  new Uint8Array(buf, 344, 4).set([0x6e, 0x2b, 0x31, 0]); // "n+1"
+  let p = 352;
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, p += bpv) {
+    if (dt === 4) dv.setInt16(p, fill(i, j, k), true); else dv.setFloat32(p, fill(i, j, k), true);
+  }
+  return new Uint8Array(buf);
+}

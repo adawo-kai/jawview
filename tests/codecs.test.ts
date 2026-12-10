@@ -6,6 +6,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDicom } from '../src/viewer/dicom';
 import { decodeJpegLs } from '../src/viewer/codecs/jpegls';
+import { decodeJpeg } from '../src/viewer/codecs/jpeg';
+import { CODEC_TS, decodeFrame } from '../src/viewer/codecs';
 
 const FIX = join(__dirname, '..', 'testdata', 'codecs');
 
@@ -120,5 +122,62 @@ describe('JPEG 2000: битый кадр', () => {
     const bad = await parseDicom(buf);
     bad.frame(0, out, 0); // первый кадр в порядке
     expect(() => bad.frame(1, out, 0)).toThrow();
+  });
+});
+
+// JPEG с потерями: враждебные и битые потоки (по ревью) — быстрая понятная ошибка, а не «картинка»
+describe('JPEG: битые и враждебные потоки', () => {
+  const stream = (name: string) => {
+    const b = new Uint8Array(readFileSync(join(FIX, name)));
+    const s = Buffer.from(b).toString('latin1');
+    return b.slice(s.indexOf('\xff\xd8'), s.lastIndexOf('\xff\xd9') + 2);
+  };
+  const jpg = stream('jpgx-u12.dcm');
+  const size = { width: 44, height: 40 };
+  const sos = Buffer.from(jpg).toString('latin1').indexOf('\xff\xda');
+
+  it('эталонный поток читается', () => {
+    expect(decodeJpeg(jpg, size).data.length).toBe(44 * 40);
+  });
+  it('поток оборван посреди скана — ошибка, а не картинка из нулей', () => {
+    expect(() => decodeJpeg(jpg.slice(0, sos + 10 + 2), size)).toThrow(/truncated/);
+  });
+  it('размер в SOF не совпадает с DICOM — ошибка до декодирования', () => {
+    const big = jpg.slice();
+    const sof = Buffer.from(big).toString('latin1').indexOf('\xff\xc1');
+    big.set([0x20, 0x00, 0x20, 0x00], sof + 5); // 8192 × 8192
+    const t = performance.now();
+    expect(() => decodeJpeg(big, size)).toThrow(/size mismatch/);
+    expect(performance.now() - t).toBeLessThan(50);
+  });
+  it('сотня лишних SOS не заставляет декодировать кадр сотню раз', () => {
+    const head = jpg.slice(0, sos);
+    const sosSeg = jpg.slice(sos, sos + 10);
+    const many = new Uint8Array(head.length + sosSeg.length * 200 + jpg.length);
+    many.set(head);
+    for (let i = 0; i < 200; i++) many.set(sosSeg, head.length + i * sosSeg.length);
+    many.set(jpg.slice(sos), head.length + 200 * sosSeg.length);
+    const t = performance.now();
+    expect(() => decodeJpeg(many, size)).toThrow();
+    expect(performance.now() - t).toBeLessThan(200);
+  });
+  it('12 бит при BitsAllocated 8 — ошибка, а не значения по модулю 256', () => {
+    expect(() => decodeFrame(CODEC_TS.jpegExtended, jpg, { rows: 40, cols: 44, bitsAllocated: 8 })).toThrow(/BitsAllocated/);
+  });
+  it('метка «Baseline», внутри JPEG без потерь с байтами-заполнителями — раскодируется', () => {
+    const ll = stream('jll-u12.dcm');
+    const padded = new Uint8Array(ll.length + 2);
+    padded.set(ll.subarray(0, 2));
+    padded.set([0xff, 0xff], 2); // FF FF перед первым маркером допустимы (B.1.1.2)
+    padded.set(ll.subarray(2), 4);
+    const a = decodeFrame(CODEC_TS.jpegLossless, ll, { rows: 40, cols: 44, bitsAllocated: 16 });
+    const b = decodeFrame(CODEC_TS.jpegBaseline, padded, { rows: 40, cols: 44, bitsAllocated: 16 });
+    expect(Array.from(b)).toEqual(Array.from(a));
+  });
+  it('таблицы короче своего сегмента — ошибка', () => {
+    const bad = jpg.slice();
+    const dqt = Buffer.from(bad).toString('latin1').indexOf('\xff\xdb');
+    bad.set([0x00, 0x20], dqt + 2); // длина DQT 32 вместо 131
+    expect(() => decodeJpeg(bad, size)).toThrow(/quantization/);
   });
 });

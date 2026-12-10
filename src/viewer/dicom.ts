@@ -115,8 +115,9 @@ class Reader {
   u32(o: number) { return this.v.getUint32(o, true); }
 
   /** Разбор набора элементов. stopAtPixel — для быстрого чтения заголовка. */
-  dataset(start: number, end: number, stopAtPixel = false): { ds: DataSet; next: number; pixelSeen: boolean } {
+  dataset(start: number, end: number, stopAtPixel = false, depth = 0): { ds: DataSet; next: number; pixelSeen: boolean } {
     const ds: DataSet = new Map();
+    if (depth > 16) return { ds, next: end, pixelSeen: false }; // так глубоко вложенных последовательностей в снимках не бывает
     let off = start;
     const max = Math.min(end, this.buf.length);
     while (off + 8 <= max) {
@@ -186,7 +187,7 @@ class Reader {
           if (ie === 0xe0dd) { p += 8; break; }
           if (ie === 0xe000) {
             const itemEnd = il === UNDEF ? this.buf.length : p + 8 + il;
-            const r = this.dataset(p + 8, itemEnd);
+            const r = this.dataset(p + 8, itemEnd, false, depth + 1);
             items.push(r.ds);
             p = il === UNDEF ? r.next : itemEnd;
           } else {
@@ -394,7 +395,8 @@ export class DicomFile {
         try {
           bytes = decodeFrame(this.h.ts, data, { rows: this.rows, cols: this.cols, bitsAllocated: this.bitsAllocated });
         } catch (e) {
-          throw new DicomError('decode', `${tsName(this.h.ts)}: ${(e as Error).message}`);
+          // декодер на Emscripten бросает не Error, а число — пишем понятное «данные повреждены»
+          throw new DicomError('decode', `${tsName(this.h.ts)}: ${e instanceof Error ? e.message : 'corrupt data'}`);
         }
       }
     } else {
@@ -485,7 +487,11 @@ export async function parseDicom(input: Uint8Array, headerOnly = false): Promise
       const e = r.u16(off + 2);
       const vr = String.fromCharCode(buf[off + 4], buf[off + 5]);
       let len: number, hdr: number;
-      if (LONG_VR.has(vr)) { len = r.u32(off + 8); hdr = 12; } else { len = r.u16(off + 6); hdr = 8; }
+      if (LONG_VR.has(vr)) {
+        if (off + 12 > buf.length) break;
+        len = r.u32(off + 8); hdr = 12;
+      } else { len = r.u16(off + 6); hdr = 8; }
+      if (off + hdr + len > buf.length) break; // битая длина: дальше группы 0002 не читаем
       metaDs.set(T(0x0002, e), { vr, off: off + hdr, len });
       off += hdr + len;
     }
@@ -493,7 +499,7 @@ export async function parseDicom(input: Uint8Array, headerOnly = false): Promise
     const tsEl = metaDs.get(TAG.TransferSyntax);
     if (tsEl) {
       let s = '';
-      for (let i = 0; i < tsEl.len; i++) s += String.fromCharCode(buf[tsEl.off + i]);
+      for (let i = 0; i < Math.min(tsEl.len, 64); i++) s += String.fromCharCode(buf[tsEl.off + i]);
       ts = s.replace(/[\0\s]+$/g, '');
     }
   }

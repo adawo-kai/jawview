@@ -5,7 +5,7 @@
 import { Decoder as LosslessDecoder } from 'jpeg-lossless-decoder-js';
 import { decodeJpegLs } from './jpegls';
 import { decodeJ2k, initJ2k } from './j2k';
-import { decodeJpeg } from './jpeg';
+import { decodeJpeg, JpegLosslessError } from './jpeg';
 
 export const CODEC_TS = {
   jpegBaseline: '1.2.840.10008.1.2.4.50',
@@ -51,28 +51,21 @@ function toBytes(src: ArrayLike<number>, n: number, bpp: number): Uint8Array {
   return out;
 }
 
-/** Какой маркер SOFn у потока JPEG (−1, если не нашли) */
-function jpegSof(d: Uint8Array): number {
-  for (let p = 2; p + 4 <= d.length;) {
-    if (d[p] !== 0xff) return -1;
-    const m = d[p + 1];
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return m;
-    if (m === 0xda) return -1;
-    p += 2 + ((d[p + 2] << 8) | d[p + 3]);
-  }
-  return -1;
-}
-
 export function decodeFrame(ts: string, data: Uint8Array, f: FrameInfo): Uint8Array {
   const n = f.rows * f.cols;
   const bpp = f.bitsAllocated / 8;
   switch (ts) {
     case CODEC_TS.jpegBaseline:
     case CODEC_TS.jpegExtended: {
-      // встречаются файлы с неверной меткой: синтаксис «Baseline», а внутри JPEG без потерь (SOF3)
-      if (jpegSof(data) === 0xc3) return decodeFrame(CODEC_TS.jpegLossless, data, f);
-      const img = decodeJpeg(data);
-      if (img.width !== f.cols || img.height !== f.rows) throw new CodecError('jpeg: size mismatch');
+      let img;
+      try {
+        img = decodeJpeg(data, { width: f.cols, height: f.rows });
+      } catch (e) {
+        // встречаются файлы с неверной меткой: синтаксис «Baseline», а внутри JPEG без потерь (SOF3)
+        if (e instanceof JpegLosslessError) return decodeFrame(CODEC_TS.jpegLossless, data, f);
+        throw e;
+      }
+      if (img.precision > 8 && bpp < 2) throw new CodecError('jpeg: precision exceeds BitsAllocated');
       return toBytes(img.data, n, bpp);
     }
     case CODEC_TS.jpegLossless:

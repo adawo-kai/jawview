@@ -5,6 +5,8 @@
 // Чистый JS и синхронно: работает из file:// и под строгой CSP.
 
 export class JpegError extends Error {}
+/** Внутри JPEG без потерь (SOF3): его раскодирует другой декодер */
+export class JpegLosslessError extends JpegError {}
 
 export interface JpegImage {
   width: number;
@@ -44,16 +46,20 @@ function buildHuffman(counts: Uint8Array, values: Uint8Array): Huffman {
   return { maxCode, valPtr, minCode, values };
 }
 
-/** Чтение битов энтропийного потока: FF 00 → FF; на маркере дальше идут нули */
+/** Чтение битов энтропийного потока: FF 00 → FF; на маркере дальше идут нули — но немного:
+ * поток, который кончился раньше картинки, — ошибка, а не картинка из нулей */
 class Bits {
   private buf = 0;
   private n = 0;
+  private over = 0;
   marker = -1;
   constructor(private d: Uint8Array, public pos: number) {}
   private fill() {
     while (this.n <= 24) {
       let b = 0;
-      if (this.marker < 0 && this.pos < this.d.length) {
+      if (this.marker >= 0 || this.pos >= this.d.length) {
+        if (++this.over > 64) throw new JpegError('jpeg: truncated scan');
+      } else {
         b = this.d[this.pos];
         if (b === 0xff) {
           const nx = this.d[this.pos + 1];
@@ -79,7 +85,7 @@ class Bits {
   }
   /** перейти через маркер RSTm: сбросить остаток байта и найти сам маркер */
   restart(expect: number) {
-    this.n = 0; this.buf = 0;
+    this.n = 0; this.buf = 0; this.over = 0;
     if (this.marker < 0) {
       // поток мог кончиться ровно на границе байта: ищем ближайший маркер
       while (this.pos + 1 < this.d.length && !(this.d[this.pos] === 0xff && this.d[this.pos + 1] !== 0 && this.d[this.pos + 1] !== 0xff)) this.pos++;
@@ -104,7 +110,8 @@ function decodeHuff(b: Bits, h: Huffman): number {
 /** расширение знака для значения из s бит (F.12) */
 const extend = (v: number, s: number) => (s && v < 1 << (s - 1) ? v - (1 << s) + 1 : v);
 
-export function decodeJpeg(data: Uint8Array): JpegImage {
+/** expect — размер кадра из заголовка DICOM: несовпадение ловим до выделения памяти и декодирования */
+export function decodeJpeg(data: Uint8Array, expect?: { width: number; height: number }): JpegImage {
   const d = data;
   if (d[0] !== 0xff || d[1] !== 0xd8) throw new JpegError('jpeg: no SOI marker');
   const qt: (Uint16Array | null)[] = [null, null, null, null];
@@ -112,7 +119,6 @@ export function decodeJpeg(data: Uint8Array): JpegImage {
   const acT: (Huffman | null)[] = [null, null, null, null];
   let frame: { precision: number; width: number; height: number; comp: { id: number; tq: number } } | null = null;
   let restartInterval = 0;
-  let out: Uint8Array | Uint16Array | null = null;
   let pos = 2;
   const u16 = (o: number) => (d[o] << 8) | d[o + 1];
 
@@ -131,7 +137,8 @@ export function decodeJpeg(data: Uint8Array): JpegImage {
       case 0xdb: { // DQT
         for (let o = p; o < end;) {
           const pq = d[o] >> 4, tq = d[o] & 15;
-          if (tq > 3) throw new JpegError('jpeg: bad quantization table id');
+          if (tq > 3 || pq > 1) throw new JpegError('jpeg: bad quantization table');
+          if (o + 1 + (pq ? 128 : 64) > end) throw new JpegError('jpeg: truncated quantization table');
           o++;
           const t = new Uint16Array(64);
           for (let i = 0; i < 64; i++) { t[ZIGZAG[i]] = pq ? u16(o + 2 * i) : d[o + i]; }
@@ -145,8 +152,10 @@ export function decodeJpeg(data: Uint8Array): JpegImage {
           const tc = d[o] >> 4, th = d[o] & 15;
           if (th > 3 || tc > 1) throw new JpegError('jpeg: bad Huffman table id');
           const counts = d.subarray(o + 1, o + 17);
+          if (o + 17 > end) throw new JpegError('jpeg: truncated Huffman table');
           let n = 0;
           for (let i = 0; i < 16; i++) n += counts[i];
+          if (o + 17 + n > end) throw new JpegError('jpeg: truncated Huffman table');
           const values = d.slice(o + 17, o + 17 + n);
           (tc ? acT : dcT)[th] = buildHuffman(counts, values);
           o += 17 + n;
@@ -159,13 +168,15 @@ export function decodeJpeg(data: Uint8Array): JpegImage {
         if (nf !== 1) throw new JpegError('jpeg: colour images are not supported');
         if (!width || !height) throw new JpegError('jpeg: image size is missing (DNL is not supported)');
         if (width * height > 1 << 26) throw new JpegError('jpeg: image is too large');
+        if (expect && (width !== expect.width || height !== expect.height)) throw new JpegError('jpeg: size mismatch');
+        if (frame) throw new JpegError('jpeg: more than one frame header');
         frame = { precision, width, height, comp: { id: d[p + 6], tq: d[p + 8] & 15 } };
         break;
       }
       case 0xc2: case 0xc6: case 0xca: case 0xce:
         throw new JpegError('jpeg: progressive JPEG is not supported');
       case 0xc3: case 0xc7: case 0xcb: case 0xcf:
-        throw new JpegError('jpeg: lossless JPEG is decoded by another decoder');
+        throw new JpegLosslessError('jpeg: lossless JPEG is decoded by another decoder');
       case 0xc5: case 0xc9: case 0xcd: case 0xc8:
         throw new JpegError('jpeg: arithmetic or hierarchical JPEG is not supported');
       case 0xdd: // DRI
@@ -178,21 +189,20 @@ export function decodeJpeg(data: Uint8Array): JpegImage {
         const dc = dcT[td], ac = acT[ta], q = qt[frame.comp.tq];
         if (!dc || !ac) throw new JpegError('jpeg: missing Huffman table');
         if (!q) throw new JpegError('jpeg: missing quantization table');
-        const r = decodeScan(d, end, frame, dc, ac, q, restartInterval);
-        out = r.out;
-        pos = r.end;
-        continue;
+        // у одной компоненты в последовательном режиме ровно один скан: дальше не читаем
+        // (иначе сотня коротких SOS заставила бы декодировать кадр сотню раз)
+        const out = decodeScan(d, end, frame, dc, ac, q, restartInterval);
+        return { width: frame.width, height: frame.height, precision: frame.precision, data: out };
       }
       default: // APPn, COM и прочее — пропускаем
     }
     pos = end;
   }
-  if (!frame || !out) throw new JpegError('jpeg: no image data');
-  return { width: frame.width, height: frame.height, precision: frame.precision, data: out };
+  throw new JpegError('jpeg: no image data');
 }
 
 function decodeScan(d: Uint8Array, start: number, f: { precision: number; width: number; height: number },
-  dcH: Huffman, acH: Huffman, q: Uint16Array, ri: number): { out: Uint8Array | Uint16Array; end: number } {
+  dcH: Huffman, acH: Huffman, q: Uint16Array, ri: number): Uint8Array | Uint16Array {
   const { width: W, height: H, precision: P } = f;
   const bw = Math.ceil(W / 8), bh = Math.ceil(H / 8);
   const out = P > 8 ? new Uint16Array(W * H) : new Uint8Array(W * H);
@@ -256,8 +266,5 @@ function decodeScan(d: Uint8Array, start: number, f: { precision: number; width:
       }
     }
   }
-  // конец скана: позиция ближайшего маркера после данных
-  let p = b.pos;
-  while (p + 1 < d.length && !(d[p] === 0xff && d[p + 1] !== 0 && !(d[p + 1] >= 0xd0 && d[p + 1] <= 0xd7))) p++;
-  return { out, end: p };
+  return out;
 }
