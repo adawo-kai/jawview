@@ -489,7 +489,9 @@ export class VolumeRenderer {
   private raf = 0;
   private lastT = 0;
   onFrame?: () => void;
-  readonly ok: boolean;
+  private _ok: boolean;
+  /** WebGL2 есть и шейдер собрался (ошибку сборки узнаём не сразу: компиляция идёт в фоне) */
+  get ok() { return this._ok; }
   /** запись видео: размер кадра задан явно, обычный цикл не рисует */
   private forced: [number, number] | null = null;
   private recording = false;
@@ -497,21 +499,20 @@ export class VolumeRenderer {
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false });
     if (!gl) {
-      this.ok = false;
+      this._ok = false;
       this.gl = null as unknown as WebGL2RenderingContext;
       this.prog = null as unknown as WebGLProgram;
       this.tfTex = null as unknown as WebGLTexture;
       return;
     }
-    this.ok = true;
+    this._ok = true;
     this.gl = gl;
     this.prog = this.build();
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(this.prog, 'aPos');
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0); // aPos привязан к 0 до линковки — спрашивать программу не нужно
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.tfTex = gl.createTexture()!;
     const ro = new ResizeObserver(() => this.invalidate());
     ro.observe(canvas);
@@ -519,24 +520,49 @@ export class VolumeRenderer {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  /**
+   * Компиляция шейдера трассировки лучей — самая долгая операция запуска (на телефоне — секунды).
+   * Любой вопрос о статусе заставляет браузер ждать её синхронно, поэтому здесь только запускаем,
+   * а готовность проверяем в ready(): с KHR_parallel_shader_compile — без ожидания, кадр за кадром.
+   */
   private build(): WebGLProgram {
     const gl = this.gl;
+    this.pex = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null;
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
+      this.shaders.push(s);
       return s;
     };
     const p = gl.createProgram()!;
     gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
     gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
+    gl.bindAttribLocation(p, 0, 'aPos');
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
+    return p;
+  }
+  private pex: { COMPLETION_STATUS_KHR: number } | null = null;
+  private shaders: WebGLShader[] = [];
+  private linked = false;
+  /** Программа готова? wait — дождаться синхронно (снимок, видео: человек сам нажал кнопку) */
+  private ready(wait: boolean): boolean {
+    if (this.linked) return true;
+    const gl = this.gl, p = this.prog;
+    if (!wait && this.pex && !gl.getProgramParameter(p, this.pex.COMPLETION_STATUS_KHR)) return false;
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      const log = this.shaders.map((x) => gl.getShaderInfoLog(x)).filter(Boolean).join('\n') || gl.getProgramInfoLog(p);
+      console.error('3D: шейдер не собрался', log);
+      this._ok = false;
+      return false;
+    }
     for (const n of ['uVol', 'uTF', 'uInvVP', 'uRes', 'uSize', 'uClipMin', 'uClipMax', 'uTexel', 'uMode', 'uStep', 'uIso', 'uMetal', 'uWin', 'uRefStep', 'uTooth', 'uBoneLo', 'uEnamel', 'uSee', 'uGlass', 'uSelC', 'uSelA', 'uSelR', 'uIsolate', 'uMask', 'uIds', 'uHasLab', 'uSelId', 'uJaw', 'uJawZ', 'uOpen', 'uHinge', 'uFade']) {
       this.u[n] = gl.getUniformLocation(p, n);
     }
-    return p;
+    for (const x of this.shaders) gl.deleteShader(x);
+    this.shaders = [];
+    this.linked = true;
+    return true;
   }
 
   /** Загрузка объёма в GPU с уменьшением под выбранное качество */
@@ -946,7 +972,7 @@ export class VolumeRenderer {
     if (!moving && this.wasMoving) { this.dirty = true; } // финальный кадр в полном качестве
     this.wasMoving = moving;
     if (moving || this.autoRotate) this.adapt(dt);
-    if (this.dirty) { this.dirty = false; this.draw(moving ? 'fast' : this.autoRotate ? 'rotate' : 'full'); this.onFrame?.(); }
+    if (this.dirty) { this.dirty = false; this.draw(moving ? 'fast' : this.autoRotate ? 'rotate' : 'full', false); this.onFrame?.(); }
   }
   /** Слабая видеокарта: при движении подбираем разрешение так, чтобы кадр укладывался в ~35 мс */
   private slow = 0;
@@ -962,9 +988,10 @@ export class VolumeRenderer {
   private lastEye: V3 = [0, 0, 1];
   private lastAuto = false;
 
-  draw(q: 'full' | 'rotate' | 'fast' = 'full') {
+  draw(q: 'full' | 'rotate' | 'fast' = 'full', wait = true) {
     const fast = q === 'fast';
     if (!this.ok || !this.vol || !this.volTex) return;
+    if (!this.ready(wait)) { if (this.ok) this.dirty = true; return; } // шейдер ещё собирается — попробуем в следующем кадре
     const gl = this.gl;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     // неподвижный кадр — всегда в полном разрешении; в движении — с поправкой на скорость видеокарты
