@@ -1,6 +1,7 @@
 // Минимальный, но честный парсер DICOM для КЛКТ/КТ.
-// Поддержка: Implicit/Explicit VR Little Endian, Deflated, RLE Lossless,
-// одиночные срезы и Enhanced multi-frame. JPEG/JPEG 2000 — понятная ошибка.
+// Поддержка: Implicit/Explicit VR Little Endian, Deflated, RLE Lossless, JPEG Lossless,
+// JPEG-LS, JPEG 2000 (декодеры в ./codecs), одиночные срезы и Enhanced multi-frame.
+// JPEG с потерями (baseline/extended) и HTJ2K — понятная ошибка.
 
 export const TS = {
   implicitLE: '1.2.840.10008.1.2',
@@ -27,8 +28,9 @@ const TS_NAMES: Record<string, string> = {
   '1.2.840.10008.1.2.4.201': 'HTJ2K Lossless',
   '1.2.840.10008.1.2.4.203': 'HTJ2K',
 };
+import { CODEC_SUPPORTED, decodeFrame, frameStartMarker, prepareCodec } from './codecs';
 export const tsName = (uid: string) => TS_NAMES[uid] ?? uid;
-const SUPPORTED_TS = new Set<string>([TS.implicitLE, TS.explicitLE, TS.deflated, TS.rle]);
+const SUPPORTED_TS = new Set<string>([TS.implicitLE, TS.explicitLE, TS.deflated, TS.rle, ...CODEC_SUPPORTED]);
 
 const UNDEF = 0xffffffff;
 const T = (g: number, e: number) => ((g << 16) | e) >>> 0;
@@ -91,7 +93,7 @@ export interface El {
 export type DataSet = Map<number, El>;
 
 export class DicomError extends Error {
-  constructor(public code: 'not-dicom' | 'unsupported-ts' | 'no-pixels' | 'big-endian' | 'truncated', public detail = '') {
+  constructor(public code: 'not-dicom' | 'unsupported-ts' | 'no-pixels' | 'big-endian' | 'truncated' | 'decode', public detail = '') {
     super(code + (detail ? `: ${detail}` : ''));
   }
 }
@@ -329,6 +331,43 @@ export class DicomFile {
     return { slope: slope ?? 1, intercept: intercept ?? 0, present: intercept !== undefined };
   }
 
+  /** Сжатые данные кадра f: по таблице смещений, по фрагменту на кадр или по маркеру начала кадра */
+  private frameData(frags: { off: number; len: number }[], f: number): Uint8Array {
+    const buf = this.h.buf;
+    const items = frags.slice(1); // первый — таблица смещений (Basic Offset Table)
+    if (!items.length) throw new DicomError('no-pixels');
+    const join = (list: { off: number; len: number }[]) => {
+      if (list.length === 1) return buf.subarray(list[0].off, list[0].off + list[0].len);
+      const out = new Uint8Array(list.reduce((s, q) => s + q.len, 0));
+      let o = 0;
+      for (const q of list) { out.set(buf.subarray(q.off, q.off + q.len), o); o += q.len; }
+      return out;
+    };
+    const frames = this.frames;
+    if (frames === 1) return join(items);
+    const bot = frags[0];
+    if (bot.len >= frames * 4) {
+      const dv = new DataView(buf.buffer, buf.byteOffset + bot.off, bot.len);
+      const base = items[0].off - 8; // смещения считаются от начала первого элемента
+      const at = (i: number) => (i < frames ? dv.getUint32(i * 4, true) : Infinity);
+      const list = items.filter((q) => { const rel = q.off - 8 - base; return rel >= at(f) && rel < at(f + 1); });
+      if (list.length) return join(list);
+    }
+    if (items.length === frames) return join([items[f]]);
+    // без таблицы и фрагментов больше, чем кадров: новый кадр начинается с маркера SOI/SOC
+    const mk = frameStartMarker(this.h.ts);
+    const starts = (q: { off: number; len: number }) => q.len >= mk.length && mk.every((b, i) => buf[q.off + i] === b);
+    let frame = -1;
+    const list: { off: number; len: number }[] = [];
+    for (const q of items) {
+      if (starts(q) || frame < 0) frame++;
+      if (frame === f) list.push(q);
+      else if (frame > f) break;
+    }
+    if (!list.length) throw new DicomError('truncated');
+    return join(list);
+  }
+
   /** Кадр в виде значений (с учётом slope/intercept), обрезанных в int16 */
   frame(f: number, out: Int16Array, outOffset = 0) {
     const n = this.rows * this.cols;
@@ -338,10 +377,16 @@ export class DicomFile {
     let bytes: Uint8Array;
     const bpp = this.bitsAllocated / 8;
     if (el.fragments) {
-      if (this.h.ts !== TS.rle) throw new DicomError('unsupported-ts', tsName(this.h.ts));
-      const frags = el.fragments.slice(1); // первый — таблица смещений
-      const frag = frags.length === this.frames ? frags[f] : frags[f] ?? frags[0];
-      bytes = decodeRle(this.h.buf.subarray(frag.off, frag.off + frag.len), n, bpp);
+      if (!this.supported) throw new DicomError('unsupported-ts', tsName(this.h.ts));
+      const data = this.frameData(el.fragments, f);
+      if (this.h.ts === TS.rle) bytes = decodeRle(data, n, bpp);
+      else {
+        try {
+          bytes = decodeFrame(this.h.ts, data, { rows: this.rows, cols: this.cols, bitsAllocated: this.bitsAllocated });
+        } catch (e) {
+          throw new DicomError('decode', `${tsName(this.h.ts)}: ${(e as Error).message}`);
+        }
+      }
     } else {
       const start = el.off + f * n * bpp;
       if (start + n * bpp > this.h.buf.length) throw new DicomError('truncated');
@@ -455,5 +500,8 @@ export async function parseDicom(input: Uint8Array, headerOnly = false): Promise
   const res = r.dataset(bodyStart, buf.length, headerOnly);
   for (const [k, v] of metaDs) res.ds.set(k, v);
   const pixelOffset = res.pixelSeen ? res.next : null;
+  // декодер, которому нужна асинхронная загрузка (JPEG 2000), готовим здесь: frame() синхронный.
+  // Если загрузка не удалась, frame() бросит понятную ошибку 'decode'.
+  if (CODEC_SUPPORTED.has(ts)) await prepareCodec(ts).catch(() => undefined);
   return new DicomFile({ ts, explicit, bodyStart, ds: res.ds, buf, pixelOffset });
 }

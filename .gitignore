@@ -1,6 +1,7 @@
 node_modules/
 dist/
-testdata/
+testdata/*
+!testdata/codecs/
 .playwright-mcp/
 *.log
 samples-src/
