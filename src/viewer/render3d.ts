@@ -1,6 +1,7 @@
 // 3D-рендер объёма на WebGL2: ray marching по 3D-текстуре.
 // Режимы: DVR (передаточная функция), MIP, изоповерхность.
 import type { Volume } from './volume';
+import { timeSlicer } from './yield';
 import { encodeWebm, pickWebmCodec } from './video';
 import type { ToothRegion } from './teeth3d';
 
@@ -418,12 +419,27 @@ const METAL_HALO = 250;
  * счётчик единиц в окне. Время не зависит от r (раньше окно перебиралось целиком для каждого вокселя).
  */
 export function dilateBox(src: Uint8Array<ArrayBuffer>, nx: number, ny: number, nz: number, r: number): Uint8Array<ArrayBuffer> {
+  const it = dilateSteps(src, nx, ny, nz, r);
+  for (;;) { const s = it.next(); if (s.done) return s.value; }
+}
+/** То же кусками: между шагами (строками) можно уступить главный поток */
+async function dilateBoxSliced(src: Uint8Array<ArrayBuffer>, nx: number, ny: number, nz: number, r: number, slice: ReturnType<typeof timeSlicer>) {
+  const it = dilateSteps(src, nx, ny, nz, r);
+  for (;;) {
+    const s = it.next();
+    if (s.done) return s.value;
+    if (slice.due()) await slice.yield();
+  }
+}
+function* dilateSteps(src: Uint8Array<ArrayBuffer>, nx: number, ny: number, nz: number, r: number): Generator<void, Uint8Array<ArrayBuffer>> {
   let a = src, b = new Uint8Array(src.length);
   const dims = [nx, ny, nz], strides = [1, nx, nx * ny];
   for (let ax = 0; ax < 3; ax++) {
     const L = dims[ax], st = strides[ax];
     const p = ax === 0 ? 1 : 0, q = ax === 2 ? 1 : 2; // две другие оси
-    for (let v2 = 0; v2 < dims[q]; v2++) for (let v1 = 0; v1 < dims[p]; v1++) {
+    for (let v2 = 0; v2 < dims[q]; v2++) {
+      yield;
+      for (let v1 = 0; v1 < dims[p]; v1++) {
       const base = v1 * strides[p] + v2 * strides[q];
       let cnt = 0;
       for (let d = 0; d <= Math.min(L - 1, r); d++) if (a[base + d * st]) cnt++;
@@ -432,6 +448,7 @@ export function dilateBox(src: Uint8Array<ArrayBuffer>, nx: number, ny: number, 
         const add = pos + r + 1, rem = pos - r;
         if (add < L && a[base + add * st]) cnt++;
         if (rem >= 0 && a[base + rem * st]) cnt--;
+      }
       }
     }
     [a, b] = [b, a];
@@ -592,6 +609,7 @@ export class VolumeRenderer {
     const scale = 255 / (this.hi - this.lo);
     const out = new Uint8Array(ox * oy * oz);
     const fx = nx / ox, fy = ny / oy, fz = nz / oz;
+    const slice = timeSlicer();
     for (let k = 0; k < oz; k++) {
       const k0 = Math.floor(k * fz), k1 = Math.max(k0 + 1, Math.floor((k + 1) * fz));
       for (let j = 0; j < oy; j++) {
@@ -607,7 +625,8 @@ export class VolumeRenderer {
           out[(k * oy + j) * ox + i] = val < 0 ? 0 : val > 255 ? 255 : val;
         }
       }
-      if (k % 12 === 0) { onProgress?.(k / oz); await new Promise((r) => setTimeout(r, 0)); }
+      if (k % 12 === 0) onProgress?.(k / oz);
+      if (slice.due()) await slice.yield();
     }
     if (this.volTex) gl.deleteTexture(this.volTex);
     this.volTex = gl.createTexture();
@@ -619,7 +638,7 @@ export class VolumeRenderer {
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
     this.dims = [ox, oy, oz];
-    this.uploadLabels(v, ox, oy, oz);
+    await this.uploadLabels(v, ox, oy, oz, slice);
     const a0 = anchors(v);
     const phys: V3 = [nx * v.spacing[0], ny * v.spacing[1], nz * v.spacing[2]];
     const m = Math.max(...phys);
@@ -636,12 +655,10 @@ export class VolumeRenderer {
     this.invalidate();
   }
 
-  private uploadLabels(v: Volume, ox: number, oy: number, oz: number) {
+  private async uploadLabels(v: Volume, ox: number, oy: number, oz: number, slice: ReturnType<typeof timeSlicer>) {
     const gl = this.gl;
-    for (const t of [this.maskTex, this.idsTex]) if (t) gl.deleteTexture(t);
-    this.maskTex = this.idsTex = null;
-    this.hasLab = !!v.labels;
-    const occ = new Uint8Array(this.hasLab ? ox * oy * oz : 1);
+    const hasLab = !!v.labels;
+    const occ = new Uint8Array(hasLab ? ox * oy * oz : 1);
     const ids = new Uint8Array(occ.length);
     if (v.labels) {
       const [nx, ny, nz] = v.dims;
@@ -650,6 +667,7 @@ export class VolumeRenderer {
       const fx = nx / ox, fy = ny / oy, fz = nz / oz;
       for (let k = 0; k < oz; k++) {
         const k0 = Math.floor(k * fz), k1 = Math.max(k0 + 1, Math.floor((k + 1) * fz));
+        if (slice.due()) await slice.yield();
         for (let j = 0; j < oy; j++) {
           const j0 = Math.floor(j * fy), j1 = Math.max(j0 + 1, Math.floor((j + 1) * fy));
           for (let i = 0; i < ox; i++) {
@@ -674,17 +692,20 @@ export class VolumeRenderer {
       const sx = 1, sy = ox, sz = ox * oy;
       for (let pass = 0; pass < 2; pass++) {
         const src = ids.slice();
-        for (let k = 1; k < oz - 1; k++) for (let j = 1; j < oy - 1; j++) for (let i = 1; i < ox - 1; i++) {
+        for (let k = 1; k < oz - 1; k++) for (let j = 1; j < oy - 1; j++) {
+          if (j === 1 && slice.due()) await slice.yield();
+          for (let i = 1; i < ox - 1; i++) {
           const o = (k * oy + j) * ox + i;
           if (src[o]) continue;
           const n = src[o + sx] || src[o - sx] || src[o + sy] || src[o - sy] || src[o + sz] || src[o - sz];
           if (n) ids[o] = n;
+          }
         }
       }
       // Ореол металла (~4 мм): лучи-артефакты вокруг коронок ярче кости и закрывают их
       // «стеклом». Там, где нет зуба, пишем номер METAL_HALO — шейдер не рисует там кость.
       const rad = Math.max(1, Math.round(4 / (v.spacing[0] * fx)));
-      const halo = dilateBox(metal, ox, oy, oz, rad);
+      const halo = await dilateBoxSliced(metal, ox, oy, oz, rad, slice);
       for (let o = 0; o < ids.length; o++) if (halo[o] && !ids[o]) ids[o] = METAL_HALO;
     }
     const mk = (data: Uint8Array, filter: number, w: number, h: number, d: number) => {
@@ -697,6 +718,9 @@ export class VolumeRenderer {
       for (const wr of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, wr, gl.CLAMP_TO_EDGE);
       return t;
     };
+    // текстуры меняем разом, после всех уступок: до этого кадры рисуются со старыми
+    for (const t of [this.maskTex, this.idsTex]) if (t) gl.deleteTexture(t);
+    this.hasLab = hasLab;
     gl.activeTexture(gl.TEXTURE2);
     this.maskTex = this.hasLab ? mk(occ, gl.LINEAR, ox, oy, oz) : mk(occ, gl.NEAREST, 1, 1, 1);
     gl.activeTexture(gl.TEXTURE3);
@@ -992,7 +1016,9 @@ export class VolumeRenderer {
 
   draw(q: 'full' | 'rotate' | 'fast' = 'full', wait = true) {
     const fast = q === 'fast';
-    if (!this.ok || !this.vol || !this.volTex) return;
+    // пока снимок готовится (кусками, с уступками потоку), текстуры и размеры — частью от прежнего:
+    // такой кадр не рисуем, на холсте остаётся прежний; по готовности — invalidate()
+    if (!this.ok || !this.vol || !this.volTex || this.preparing) return;
     if (!this.ready(wait)) { if (this.ok) this.dirty = true; return; } // шейдер ещё собирается — попробуем в следующем кадре
     const gl = this.gl;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
