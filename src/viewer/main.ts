@@ -874,6 +874,7 @@ function selectTooth(fdi: number, opts: { point?: V3; from3d?: boolean; fly?: bo
       selPoint = [r.c[0] + r.axis[0] * tt, r.c[1] + r.axis[1] * tt, r.c[2] + r.axis[2] * tt];
     } else {
       renderer.setSelection(null);
+      if (p && renderer.labeled) selPoint = p; // зуба нет на снимке — показываем его место
       if (fdi && !renderer.labeled) assignFdi = fdi; // номер есть, места на снимке нет — ждём клика
     }
   }
@@ -909,7 +910,7 @@ function renderCard() {
   seen.hidden = !selFind;
   if (selFind) { seen.innerHTML = findingsHtml(); bindInside(seen); }
   const canShow = !!selPoint;
-  $<HTMLButtonElement>('tcIsolate').disabled = !canShow;
+  $<HTMLButtonElement>('tcIsolate').disabled = !canShow || (!!selFdi && isAbsent(selFdi));
   $<HTMLButtonElement>('tcSlices').disabled = !canShow;
   $('tcRenumber').hidden = !(selFdi && canShow && !renderer.labeled && !phantom);
   $('tcRenumber').setAttribute('aria-pressed', String(renumber));
@@ -1583,6 +1584,10 @@ function wizPickTooth(fdi: number) {
     const prev = v.notes.get(fdi);
     v.saveNote({ fdi, status: 'note', text: '', ...prev, pos: w.assign, updated: Date.now() }, fdi);
     selectTooth(fdi, { point: w.assign });
+  } else if (isAbsent(fdi)) {
+    const gap = v.notes.get(fdi)?.pos ?? gapPos(fdi);
+    if (gap && !v.notes.get(fdi)?.pos) v.saveNote({ fdi, status: 'pain', text: '', ...v.notes.get(fdi), pos: gap, updated: Date.now() }, fdi);
+    selectTooth(fdi, { point: gap });
   } else selectTooth(fdi);
   const n = v.notes.get(fdi);
   // помощник — про то, что беспокоит: отметка «Болит или беспокоит» сразу, её можно поменять
@@ -1639,6 +1644,26 @@ function wizHead(title: string, hint = '') {
     ${title ? `<h2 class="s-title">${title}</h2>` : ''}${hint ? `<p class="w-hint">${hint}</p>` : ''}`;
 }
 
+/** Зуба нет на размеченном снимке */
+const isAbsent = (fdi: number) => renderer.labeled && !teethInfo.has(fdi);
+/** Где должен стоять зуб, которого нет: по соседям в той же четверти */
+function gapPos(fdi: number): V3 | undefined {
+  const q = Math.floor(fdi / 10) * 10, k = fdi % 10;
+  const at = (n: number) => (n >= 1 && n <= 8 && !isAbsent(q + n) ? (teethInfo.get(q + n)?.crown as V3 | undefined) : undefined);
+  let a = 0, b = 0;
+  for (let n = k - 1; n >= 1 && !a; n--) if (at(n)) a = n;
+  for (let n = k + 1; n <= 8 && !b; n++) if (at(n)) b = n;
+  const mix = (p: V3, r: V3, f: number): V3 => [p[0] + (r[0] - p[0]) * f, p[1] + (r[1] - p[1]) * f, p[2] + (r[2] - p[2]) * f];
+  if (a && b) return mix(at(a)!, at(b)!, (k - a) / (b - a));
+  // с краю — продолжаем шаг двух соседних зубов
+  const [n1, dir] = a ? [a, -1] : b ? [b, 1] : [0, 0];
+  if (!n1) return undefined;
+  const p1 = at(n1)!;
+  let n2 = 0;
+  for (let n = n1 + dir; n >= 1 && n <= 8 && !n2; n += dir) if (at(n)) n2 = n;
+  if (!n2) return p1;
+  return mix(p1, at(n2)!, (k - n1) / (n2 - n1));
+}
 const archStatus = (fdi: number) => { const n = v.notes.get(fdi); return n && !isPin(n) ? n.status : undefined; };
 /** «Первый моляр, внизу справа — «шестёрка»» */
 function archName(fdi: number) {
@@ -1661,10 +1686,11 @@ function renderWizard() {
   } else if (w.step === 'tooth') {
     html = wizHead(t('w.tooth'), t('w.toothHint')) + `<div class="arch-wrap">${archSvg({
       upper: w.upper, mode: 'teeth', zone: w.zone, status: archStatus,
-      absent: (fdi) => renderer.labeled && !teethInfo.has(fdi) && !w.assign,
-      label: (fdi) => archName(fdi),
+      absent: (fdi) => isAbsent(fdi) && !w.assign,
+      label: (fdi) => (isAbsent(fdi) && !w.assign ? `${archName(fdi)} — ${t('w.absentCap')}` : archName(fdi)),
       sides: { r: t('w.right'), f: '', l: t('w.left') },
     })}</div><p class="arch-cap" id="archCap" aria-live="polite">${t('w.archCap')}</p>`
+      + (!w.assign && zoneTeeth(w.upper, w.zone).some(isAbsent) ? `<p class="arch-note">${t('w.absentHint')}</p>` : '')
       + (w.assign ? '' : `<button type="button" class="btn btn-link btn-sm w-unsure" data-act="unsure">${t('w.notSure')}</button>`);
   } else if (w.step === 'pick') {
     html = wizHead(t('w.notSureToast'), t('w.pickHint')) + `<div class="w-pick" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M19 27V12.5a3.5 3.5 0 0 1 7 0V24l8.2 1.6a4 4 0 0 1 3.2 4.6L35.6 40H20.5L13 31.5a3.2 3.2 0 0 1 4.7-4.3z"/></svg></div>
@@ -1688,7 +1714,7 @@ function renderWizard() {
   $$('[data-act="close"]', el).forEach((b) => (b.onclick = () => { if (wiz?.step === 'done') { wiz = null; setJaw('both', { view: false }); clearSelection(); } else closeWizard(); }));
   $$('[data-jaw]', el).forEach((b) => (b.onclick = () => wizPickJaw(b.dataset.jaw === 'up')));
   $$('[data-zone]', el).forEach((b) => (b.onclick = () => wizPickZone(b.dataset.zone as Zone)));
-  $$('[data-fdi]:not(.absent)', el).forEach((b) => (b.onclick = () => wizPickTooth(Number(b.dataset.fdi))));
+  $$('[data-fdi]', el).forEach((b) => (b.onclick = () => wizPickTooth(Number(b.dataset.fdi))));
   // зубы и стороны на схеме — элементы SVG: Enter и пробел нажимают их, наведение показывает зуб на модели
   el.onkeydown = (e) => {
     const g = (e.target as Element).closest?.('[role="button"]') as HTMLElement | null;
@@ -1696,7 +1722,7 @@ function renderWizard() {
   };
   const cap = el.querySelector<HTMLElement>('#archCap');
   const hover = (fdi: number) => {
-    if (cap) cap.textContent = fdi ? archName(fdi) : t('w.archCap');
+    if (cap) cap.textContent = fdi ? (isAbsent(fdi) ? `${archName(fdi)} — ${t('w.absentCap')}` : archName(fdi)) : t('w.archCap');
     if (renderer.labeled && !selActive) renderer.setSelId(fdi);
   };
   $$('.arch .tooth[role="button"]', el).forEach((g) => {
@@ -1734,7 +1760,7 @@ function renderSimpleCard() {
       <textarea id="sText" rows="2" placeholder="${escapeHtml(t('s.textPh'))}"></textarea>` : ''}
     ${fdi ? `<button type="button" class="btn btn-link btn-sm s-remove" data-act="remove" hidden>${t('s.remove')}</button>` : ''}
     <div class="s-actions">
-      ${selPoint ? `<button type="button" class="btn btn-ghost btn-sm" data-act="iso" aria-pressed="false">${t('s.isolate')}</button>` : '<span></span>'}
+      ${selPoint && !(fdi && isAbsent(fdi)) ? `<button type="button" class="btn btn-ghost btn-sm" data-act="iso" aria-pressed="false">${t('s.isolate')}</button>` : '<span></span>'}
       ${fdi ? `<button type="button" class="btn btn-primary" data-act="done">${t('s.done')}</button>` : ''}
     </div>
   </div>`;
@@ -1835,7 +1861,7 @@ function openReport() {
   const seen = new Map<number, string[]>();
   for (const n of marks) { const f = findingsFor(n.fdi, n.pos); if (f?.length) seen.set(n.fdi, f.map((x) => x.kind)); }
   const render = () => {
-    $('report').innerHTML = buildReport(v, shots, $<HTMLInputElement>('repName').checked, clinic, seen);
+    $('report').innerHTML = buildReport(v, shots, $<HTMLInputElement>('repName').checked, clinic, seen, new Set([...v.notes.keys()].filter(isAbsent)));
   };
   $<HTMLInputElement>('repName').onchange = render;
   render();

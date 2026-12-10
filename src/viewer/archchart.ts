@@ -93,7 +93,8 @@ export function archSvg(o: ArchOpts): string {
       const shape = `<rect x="${(-p.w / 2).toFixed(2)}" y="${(-p.d / 2).toFixed(2)}" width="${p.w.toFixed(2)}" height="${p.d.toFixed(2)}" rx="${r.toFixed(2)}" transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${angle.toFixed(1)})"/>`;
       const num = o.numbers ? `<text x="${cx.toFixed(2)}" y="${(cy + 1.3).toFixed(2)}">${fdi}</text>` : '';
       const mark = st && st !== 'note' && !o.numbers ? `<circle class="mk" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="1.9"/>` : '';
-      const interactive = o.mode === 'teeth' && !absent;
+      // зуба нет на снимке — его всё равно можно выбрать (удалили, болит десна, нужен имплант)
+      const interactive = o.mode === 'teeth';
       teeth.push({
         fdi, cx, cy,
         svg: interactive

@@ -15,6 +15,7 @@ export function buildReport(
   includeName: boolean,
   clinic: Clinic | null = null,
   seen: Map<number, string[]> = new Map(),
+  absent: Set<number> = new Set(),
 ): string {
   const vol = v.vol!;
   const m = vol.meta;
@@ -38,7 +39,7 @@ export function buildReport(
   }).join('');
 
   const noteRow = (n: (typeof notes)[number]) =>
-    `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p><span class="r-tn">${esc(toothName(n.fdi))}</span>${n.sym?.length ? ` — ${esc(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${esc(n.text.trim())}` : ''}${seen.get(n.fdi)?.length ? `<small class="r-seen">${t('report.seen')}: ${seen.get(n.fdi)!.map((k) => t(`f.${k}.s`)).join(', ')}</small>` : ''}</p></li>`;
+    `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p><span class="r-tn">${esc(toothName(n.fdi))}</span>${absent.has(n.fdi) ? ` (${t('w.absentCap')})` : ''}${n.sym?.length ? ` — ${esc(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${esc(n.text.trim())}` : ''}${seen.get(n.fdi)?.length ? `<small class="r-seen">${t('report.seen')}: ${seen.get(n.fdi)!.map((k) => t(`f.${k}.s`)).join(', ')}</small>` : ''}</p></li>`;
 
   // зубная формула картинкой: верхняя дуга передними вниз, нижняя — передними вверх, цвет — отметка
   const status = (fdi: number) => notes.find((x) => x.fdi === fdi)?.status;

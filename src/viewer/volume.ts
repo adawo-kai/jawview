@@ -17,7 +17,7 @@ export interface VolumeMeta {
   synthetic?: boolean;
   /** открытый демо-снимок из исследовательского набора */
   sample?: boolean;
-  /** номер демо-снимка: 1 — все зубы, 2 — с коронками */
+  /** номер демо-снимка: 1 — свои зубы, 2 — с коронками */
   sampleId?: string;
   warnings: string[];
 }
