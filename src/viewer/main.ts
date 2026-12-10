@@ -260,8 +260,9 @@ async function openCompare(load: () => Promise<Volume>) {
     if (!r.ok) throw new Error('webgl');
     bindOrbit(cv);
     figB.hidden = false;
-    $('views').classList.add('comparing');
+    // сначала раскладка: setLayout переписывает классы окна и стёр бы «comparing»
     if (layout !== '3d') setLayout('3d');
+    $('views').classList.add('comparing');
     $<HTMLDialogElement>('compareDialog').close();
     prog.textContent = '';
     await r.setVolume(vol, quality, (f) => { $('q3dB').textContent = f < 1 ? t('3d.preparing', { p: Math.round(f * 100) }) : ''; });
@@ -891,6 +892,7 @@ function renderCard() {
   $$('#toothStatus, #toothText, #toothEditor .row-actions, #toothEditor h4').forEach((x) => (x.hidden = !notesOn));
   $<HTMLTextAreaElement>('toothText').value = note?.text ?? '';
   $$('#toothStatus button').forEach((b) => b.setAttribute('aria-pressed', String(note?.status === b.dataset.st)));
+  $('toothDelete').hidden = !note || isPin(note);
 }
 
 function focusTooth() {
@@ -1006,7 +1008,9 @@ function updateLabels() {
     const jawOk = jaw === 'both' || (jaw === 'upper') === (x.fdi < 30);
     const isoOk = !renderer.isolate || x.fdi === selFdi;
     const pr = inClip && jawOk && isoOk ? renderer.project(x.pos, renderer.labeled ? x.fdi : 0) : null;
-    b.classList.toggle('hidden-behind', !pr || !pr.visible);
+    const dot = b.classList.contains('dot');
+    b.classList.toggle('hidden-behind', !pr || (!pr.visible && !dot));
+    b.classList.toggle('behind', !!pr && !pr.visible && dot);
     b.setAttribute('aria-current', String(selActive && x.fdi === selFdi));
     b.title = `${t('teeth.tooth')} ${x.fdi}: ${fdiName(x.fdi)}`;
     if (pr) { b.style.left = `${pr.x}px`; b.style.top = `${pr.y}px`; }
@@ -1274,6 +1278,8 @@ function applyMode() {
       if (layout !== '3d') setLayout('3d');
       closeCompare();
       if (v.tool !== 'pointer') v.setTool('pointer');
+      // в простом виде переключателя челюстей нет — «только нижние» из подробного вида не должны застрять
+      if (jaw !== 'both' && !wiz) setJaw('both', { view: false });
       openTab('simple');
     } else {
       wiz = null;
@@ -1348,6 +1354,11 @@ function archCenter(): [number, number] {
 /** span — сколько миллиметров должно поместиться в кадр */
 function flyToward(p: V3, upper: boolean, span: number, dir?: [number, number]) {
   if (!v.vol || !renderer.ok) return;
+  const w = viewToward(p, upper, span, dir);
+  renderer.flyTo(p, w.dist, w.dir, w.pitch, reduceMotion());
+}
+/** Вид на зуб снаружи дуги: расстояние, направление и наклон камеры */
+function viewToward(p: V3, upper: boolean, span: number, dir?: [number, number]) {
   const maxMm = Math.max(...physMm());
   let d = dir;
   if (!d) {
@@ -1359,7 +1370,7 @@ function flyToward(p: V3, upper: boolean, span: number, dir?: [number, number]) 
     d = [dx / l2, dy / l2];
   }
   const dist = Math.max(0.45, Math.min(2.6, span / (0.536 * maxMm)));
-  renderer.flyTo(p, dist, d, upper ? -0.28 : 0.28, reduceMotion());
+  return { dist, dir: d, pitch: upper ? -0.28 : 0.28 };
 }
 function flyToSelected() {
   if (!selPoint || !renderer.ok) return;
@@ -1390,13 +1401,19 @@ function startOver() {
 // ---------- «Что видно на снимке» ----------
 let insideOn = false; // «Показать изнутри» включили из карточки — при снятии выбора выключаем
 function computeFindings(): Finding[] | null {
+  if (!selActive) return null;
+  return findingsFor(selFdi, undefined, selRegion);
+}
+/** Находки у зуба: по разметке, по уже найденной оси или по точке на зубе */
+function findingsFor(fdi: number, pos?: V3, region?: ToothRegion | null): Finding[] | null {
   const vol = v.vol;
-  if (!vol || !selActive) return null;
+  if (!vol) return null;
   const metal = anchors(vol).metal;
   if (metal > vol.max) return null; // металл по яркости не отличить (нет HU и нет пометки) — молчим
-  const reg = renderer.labeled && selFdi ? regionFromLabels(vol, selFdi) : selRegion;
+  let reg = renderer.labeled && fdi ? regionFromLabels(vol, fdi) : region ?? null;
+  if (!reg && !renderer.labeled && pos) reg = analyzeTooth(vol, pos, renderer.toothThr, zOcc);
   if (!reg) return null;
-  return toothFindings(vol, reg, metal, renderer.toothThr, renderer.labeled ? selFdi : 0);
+  return toothFindings(vol, reg, metal, renderer.toothThr, renderer.labeled ? fdi : 0);
 }
 function findingsHtml() {
   const f = selFind ?? [];
@@ -1430,7 +1447,7 @@ function toothSub(fdi: number) {
 
 // ---------- Помощник «Где беспокоит?» ----------
 type Zone = 'r' | 'f' | 'l';
-type WizStep = 'jaw' | 'side' | 'tooth' | 'what' | 'done';
+type WizStep = 'pick' | 'jaw' | 'side' | 'tooth' | 'what' | 'done';
 // created/prev — зуб, выбранный в помощнике, и его отметка до этого: «Не тот зуб» возвращает всё как было
 let wiz: { step: WizStep; upper: boolean; zone: Zone; assign: V3 | null; created: number; prev: ToothNote | null } | null = null;
 const ZONES: Record<'up' | 'down', Record<Zone, number[]>> = {
@@ -1438,7 +1455,7 @@ const ZONES: Record<'up' | 'down', Record<Zone, number[]>> = {
   down: { r: [44, 45, 46, 47, 48], f: [43, 42, 41, 31, 32, 33], l: [34, 35, 36, 37, 38] },
 };
 const zoneTeeth = (upper: boolean, z: Zone) => ZONES[upper ? 'up' : 'down'][z];
-const STEP_N: Record<WizStep, number> = { jaw: 1, side: 2, tooth: 3, what: 4, done: 4 };
+const STEP_N: Record<WizStep, number> = { jaw: 1, side: 2, tooth: 3, pick: 3, what: 4, done: 4 };
 const ARCH_UP = '<svg viewBox="0 0 44 34" aria-hidden="true"><path class="arch" d="M7 15C7 4 37 4 37 15"/><path class="arch off" d="M7 19c0 11 30 11 30 0"/></svg>';
 const ARCH_DOWN = '<svg viewBox="0 0 44 34" aria-hidden="true"><path class="arch off" d="M7 15C7 4 37 4 37 15"/><path class="arch" d="M7 19c0 11 30 11 30 0"/></svg>';
 
@@ -1463,6 +1480,13 @@ function startAssign() {
 function closeWizard() {
   const w = wiz;
   wiz = null;
+  if (w && w.created && w.step === 'what') {
+    const n = v.notes.get(w.created);
+    // «Болит» помощник поставил сам — если человек ничего не менял, × значит «отмена»
+    const untouched = n && n.status === 'pain' && !n.sym?.length && !n.text.trim() && (!w.prev || isPin(w.prev));
+    if (untouched) v.saveNote(w.prev, w.created);
+    else if (n && !isPin(n)) toast(t('w.saved'));
+  }
   if (jaw !== 'both') setJaw('both', { view: false });
   if (w && !w.assign) clearSelection();
   renderSimple();
@@ -1486,6 +1510,7 @@ function wizBack() {
     return wizGo('jaw');
   }
   if (s === 'tooth') return wizGo('side');
+  if (s === 'pick') return wizGo('tooth');
   if (s === 'what') return wizWrongTooth();
 }
 function wizPickJaw(upper: boolean) {
@@ -1600,6 +1625,9 @@ function renderWizard() {
       const st = v.notes.get(fdi);
       return `<button type="button" data-fdi="${fdi}" ${absent ? 'disabled' : ''}><b>${toothKind(fdi)}</b><small>${meta}${absent ? ` — ${t('t3.notOnScan')}` : ''}</small>${st && !isPin(st) ? `<i class="sw" data-status="${st.status}" title="${t(`ts.${st.status}`)}"></i>` : ''}</button>`;
     }).join('')}</div>` + (w.assign ? '' : `<button type="button" class="btn btn-link btn-sm w-unsure" data-act="unsure">${t('w.notSure')}</button>`);
+  } else if (w.step === 'pick') {
+    html = wizHead(t('w.notSureToast'), t('w.pickHint')) + `<div class="w-pick" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M19 27V12.5a3.5 3.5 0 0 1 7 0V24l8.2 1.6a4 4 0 0 1 3.2 4.6L35.6 40H20.5L13 31.5a3.2 3.2 0 0 1 4.7-4.3z"/></svg></div>
+      <button type="button" class="btn btn-ghost w-unsure" data-act="back">${t('w.pickList')}</button>`;
   } else if (w.step === 'what') {
     html = wizHead('');
   } else {
@@ -1620,7 +1648,7 @@ function renderWizard() {
   $$('[data-jaw]', el).forEach((b) => (b.onclick = () => wizPickJaw(b.dataset.jaw === 'up')));
   $$('[data-zone]', el).forEach((b) => (b.onclick = () => wizPickZone(b.dataset.zone as Zone)));
   $$('[data-fdi]', el).forEach((b) => (b.onclick = () => wizPickTooth(Number(b.dataset.fdi))));
-  $$('[data-act="unsure"]', el).forEach((b) => (b.onclick = () => { wiz = null; renderSimple(); toast(t('w.notSureToast')); }));
+  $$('[data-act="unsure"]', el).forEach((b) => (b.onclick = () => wizGo('pick')));
   $$('[data-act="report"]', el).forEach((b) => (b.onclick = () => openReport()));
   $$('[data-act="again"]', el).forEach((b) => (b.onclick = () => startWizard()));
 }
@@ -1666,8 +1694,10 @@ function renderSimpleCard() {
   });
   el.querySelector<HTMLElement>('[data-act="iso"]')?.addEventListener('click', () => { setIsolate(!renderer.isolate); syncSimpleCard(); });
   el.querySelector<HTMLElement>('[data-act="done"]')?.addEventListener('click', () => {
-    if (wiz) { setIsolate(false); setJaw('both', { view: false }); wizGo('done'); flyToSelected(); }
-    else clearSelection();
+    if (wiz) { setIsolate(false); setJaw('both', { view: false }); wizGo('done'); flyToSelected(); return; }
+    const n = v.notes.get(fdi);
+    if (n && !isPin(n)) toast(t('w.saved'));
+    clearSelection();
   });
   $$('[data-st]', el).forEach((b) => (b.onclick = () => { saveTooth({ status: b.dataset.st as ToothStatus }); }));
   $$('[data-sym]', el).forEach((b) => (b.onclick = () => toggleSymptom(b.dataset.sym!)));
@@ -1716,37 +1746,44 @@ onLang(renderSimple);
 $('reportBtn').onclick = openReport;
 function openReport() {
   if (!v.vol) return;
-  const d3 = renderer.ok ? renderer.snapshot() : null;
-  // в режиме «Зубы в 3D» окна срезов скрыты и пусты — на миг раскладываем их сеткой, чтобы снять картинки
+  // снимки — про главный отмеченный зуб («Беспокоит» первым), а не про последний нажатый
+  const marks = [...v.notes.values()].filter((n) => !isPin(n) && n.status !== 'missing')
+    .sort((a, b) => ST_ORDER.indexOf(a.status) - ST_ORDER.indexOf(b.status) || a.fdi - b.fdi);
+  const main = marks.map((n) => ({ n, p: toothCenter(n.fdi) ?? n.pos })).find((x) => x.p);
+  const panoShot = pano.snapshot(); // до перестановки окон: в сетке панорамы нет
+  // скрытые окна (срезы в «Зубах в 3D», 3D в «Панораме») пусты — на миг раскладываем все окна сеткой
   const viewsEl = $('views');
   const prevClass = viewsEl.className;
-  if (!viewOf('axial').canvas.clientWidth) viewsEl.className = 'views layout-grid';
+  if (!viewOf('axial').canvas.clientWidth || (renderer.ok && !document.querySelector<HTMLCanvasElement>('[data-view="3d"] canvas')?.clientWidth)) viewsEl.className = 'views layout-grid';
+  let d3: string | null = null;
+  if (renderer.ok) {
+    if (main) {
+      const w = viewToward(main.p as V3, isUpperFdi(main.n.fdi), 95);
+      d3 = renderer.snapshotView(main.p as V3, w.dist, w.dir, w.pitch);
+    } else d3 = renderer.snapshotView(null, 2.3, [0, -1], 0.08);
+  }
+  const keepCursor = [...v.cursor] as V3;
+  if (main) v.setCursor([...main.p as V3]);
   const shots = {
     axial: viewOf('axial').snapshot(),
     coronal: viewOf('coronal').snapshot(),
     sagittal: viewOf('sagittal').snapshot(),
     d3,
-    pano: pano.snapshot(),
+    pano: panoShot,
   };
   if (viewsEl.className !== prevClass) { viewsEl.className = prevClass; renderer.invalidate(); }
+  if (main) v.setCursor(keepCursor);
+  // что видно на снимке у отмеченных зубов — врачу и пациенту в одной строке
+  const seen = new Map<number, string[]>();
+  for (const n of marks) { const f = findingsFor(n.fdi, n.pos); if (f?.length) seen.set(n.fdi, f.map((x) => x.kind)); }
   const render = () => {
-    $('report').innerHTML = buildReport(v, shots, $<HTMLInputElement>('repName').checked, clinic);
+    $('report').innerHTML = buildReport(v, shots, $<HTMLInputElement>('repName').checked, clinic, seen);
   };
   $<HTMLInputElement>('repName').onchange = render;
   render();
   $('reportOverlay').hidden = false;
   document.body.classList.add('report-open');
-  fitReport();
 }
-/** На узком экране лист A4 уменьшается до ширины экрана (печать — в полный размер) */
-function fitReport() {
-  const r = $('report');
-  r.style.zoom = '';
-  const w = r.offsetWidth;
-  const k = Math.min(1, (window.innerWidth - 16) / (w || 1));
-  if (k < 1) r.style.zoom = String(k);
-}
-window.addEventListener('resize', () => { if (!$('reportOverlay').hidden) fitReport(); });
 function closeReport() { $('reportOverlay').hidden = true; document.body.classList.remove('report-open'); }
 $('repClose').onclick = closeReport;
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('reportOverlay').hidden) { e.stopImmediatePropagation(); closeReport(); } }, true);

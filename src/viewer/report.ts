@@ -13,6 +13,7 @@ export function buildReport(
   shots: { axial: string; coronal: string; sagittal: string; d3: string | null; pano: string | null },
   includeName: boolean,
   clinic: Clinic | null = null,
+  seen: Map<number, string[]> = new Map(),
 ): string {
   const vol = v.vol!;
   const m = vol.meta;
@@ -36,7 +37,7 @@ export function buildReport(
   }).join('');
 
   const noteRow = (n: (typeof notes)[number]) =>
-    `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p><span class="r-tn">${esc(toothName(n.fdi))}</span>${n.sym?.length ? ` — ${esc(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${esc(n.text.trim())}` : ''}</p></li>`;
+    `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p><span class="r-tn">${esc(toothName(n.fdi))}</span>${n.sym?.length ? ` — ${esc(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${esc(n.text.trim())}` : ''}${seen.get(n.fdi)?.length ? `<small class="r-seen">${t('report.seen')}: ${seen.get(n.fdi)!.map((k) => t(`f.${k}.s`)).join(', ')}</small>` : ''}</p></li>`;
 
   const UP = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
   const LO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];

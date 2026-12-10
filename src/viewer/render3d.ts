@@ -108,7 +108,8 @@ float selMaskQ(vec3 p){
 }
 float selMask(vec3 p){ vec4 s = S(p); return s.w > 0.5 ? selMaskQ(s.xyz) : 0.0; }
 float toothId(vec3 p){ vec4 s = S(p); return s.w > 0.5 ? rawId(s.xyz) : 0.0; }
-bool jawHiddenQ(vec3 q){ return uJaw > 0.5 && (uJaw < 1.5 ? q.z < uJawZ : q.z > uJawZ); }
+// по разметке, если она есть: пломба верхнего зуба, сомкнутая с нижним, остаётся с верхним
+bool jawHiddenQ(vec3 q){ return uJaw > 0.5 && (uJaw < 1.5) != upperAt(q); }
 bool jawHidden(vec3 p){ return jawHiddenQ(S(p).xyz); }
 float toothF(vec3 p0, bool isol){
   vec4 s = S(p0);
@@ -1009,6 +1010,21 @@ export class VolumeRenderer {
   snapshot(): string {
     this.draw('full');
     return this.canvas.toDataURL('image/png');
+  }
+  /** Снимок с заданного вида (для отчёта): камера человека, затемнение и открытый рот не меняются */
+  snapshotView(p: V3 | null, dist: number, dir: [number, number], pitch: number): string {
+    const keep = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: this.target, goal: this.goal, fade: this.fade, open: this.open };
+    this.yaw = Math.atan2(dir[0], -dir[1]);
+    this.pitch = pitch;
+    this.dist = dist;
+    this.open = 0;
+    this.target = p ? this.toBox(p) : [0, 0, 0];
+    this.fade = 0;
+    this.draw('full');
+    const url = this.canvas.toDataURL('image/png');
+    Object.assign(this, keep);
+    this.invalidate();
+    return url;
   }
 
   dispose() {
