@@ -21,7 +21,7 @@ import pydicom
 from pydicom.dataset import Dataset, FileMetaDataset
 from pydicom.encaps import encapsulate
 from pydicom.uid import (
-    ExplicitVRLittleEndian, JPEG2000, JPEG2000Lossless, JPEGLSLossless, JPEGLSNearLossless,
+    ExplicitVRLittleEndian, JPEG2000, JPEG2000Lossless, JPEGBaseline8Bit, JPEGExtended12Bit, JPEGLSLossless, JPEGLSNearLossless,
     JPEGLosslessSV1, RLELossless, generate_uid,
 )
 
@@ -132,6 +132,146 @@ def jpeg_lossless(img, bits):
     return bytes(out)
 
 
+# ---------- JPEG с потерями (последовательный DCT, Хаффман) — свой кодер для 12 бит ----------
+# Pillow/libjpeg-turbo 12 бит не пишут, поэтому кодер свой; эталон — то, что раскодирует
+# независимый libjpeg (pylibjpeg-libjpeg через pydicom). 8 бит — кодирует сам Pillow.
+ZZ = [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21,
+      28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61,
+      54, 47, 55, 62, 63]
+LUMA_Q = [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29,
+          51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121,
+          120, 101, 72, 92, 95, 98, 112, 100, 103, 99]
+
+
+def huff_table(freq):
+    """Канонический код без кода из одних единиц (T.81 C): лишний символ 256 занимает его"""
+    freq = dict(freq)
+    freq[256] = 1
+    lens = huff_lengths([freq.get(i, 0) for i in range(257)])
+    # заглушка должна получить самый длинный код: меняемся длинами с самым длинным символом
+    # (набор длин тот же — код остаётся префиксным)
+    longest = max(lens, key=lambda x: (lens[x], x))
+    lens[256], lens[longest] = lens[longest], lens[256]
+    syms = sorted(lens, key=lambda x: (lens[x], x))
+    code, prev, codes, counts = 0, 0, {}, [0] * 16
+    for x in syms:
+        L = lens[x]
+        code <<= L - prev
+        codes[x] = (code, L)
+        code += 1
+        prev = L
+        counts[L - 1] += 1
+    counts[lens[256] - 1] -= 1
+    return codes, counts, [x for x in syms if x != 256]
+
+
+IDEAL = []  # точное (float64) обратное DCT тех же коэффициентов — эталон «без округлений декодера»
+
+
+def jpeg_dct(img, bits, qscale=1.0, restart=0, pq=0):
+    rows, cols = img.shape
+    v = img.astype(np.float64) - (1 << (bits - 1))
+    H, W = -(-rows // 8) * 8, -(-cols // 8) * 8
+    pad = np.pad(v, ((0, H - rows), (0, W - cols)), mode='edge')  # края — повтор, как делают кодеры
+    q = np.maximum(1, np.round(np.array(LUMA_Q, dtype=np.float64) * qscale * (16 if bits > 8 else 1))).astype(np.int64)
+    if not pq:
+        q = np.minimum(q, 255)
+    k = np.arange(8)
+    C = np.sqrt(2 / 8) * np.cos((2 * k[None, :] + 1) * k[:, None] * np.pi / 16)
+    C[0] /= np.sqrt(2)
+    blocks = []
+    rec = np.zeros((H, W))
+    for by in range(0, H, 8):
+        for bx in range(0, W, 8):
+            F = C @ pad[by:by + 8, bx:bx + 8] @ C.T
+            qf = np.round(F.ravel() / q).astype(np.int64)
+            blocks.append(qf[ZZ])
+            rec[by:by + 8, bx:bx + 8] = C.T @ (qf * q).reshape(8, 8) @ C
+    IDEAL.append(np.clip(np.floor(rec[:rows, :cols] + 0.5) + (1 << (bits - 1)), 0, (1 << bits) - 1).astype(np.int64))
+    cat = lambda x: 0 if x == 0 else int(abs(x)).bit_length()
+    # символы: DC — категории разностей, AC — (пробег, длина)
+    syms, pred = [], 0
+    for i, b in enumerate(blocks):
+        if restart and i % restart == 0:
+            pred = 0
+        d = int(b[0]) - pred
+        pred = int(b[0])
+        ac, run = [], 0
+        for x in b[1:]:
+            x = int(x)
+            if x == 0:
+                run += 1
+                continue
+            while run > 15:
+                ac.append((0xF0, 0, 0))
+                run -= 16
+            ac.append(((run << 4) | cat(x), x, cat(x)))
+            run = 0
+        if run:
+            ac.append((0x00, 0, 0))
+        syms.append(((cat(d), d), ac))
+    dcf, acf = {}, {}
+    for (c, _), ac in syms:
+        dcf[c] = dcf.get(c, 0) + 1
+        for s_, _, _ in ac:
+            acf[s_] = acf.get(s_, 0) + 1
+    dcc, dcn, dcv = huff_table(dcf)
+    acc, acn, acv = huff_table(acf)
+    out = bytearray(b'\xff\xd8')
+    qt = bytes([(pq << 4) | 0]) + b''.join(int(q[z]).to_bytes(2 if pq else 1, 'big') for z in ZZ)
+    out += b'\xff\xdb' + (len(qt) + 2).to_bytes(2, 'big') + qt
+    sof = 0xC0 if bits == 8 and not pq else 0xC1
+    out += bytes([0xFF, sof]) + (11).to_bytes(2, 'big') + bytes([bits]) + rows.to_bytes(2, 'big') + cols.to_bytes(2, 'big') + b'\x01\x01\x11\x00'
+    for tc, n, vals in ((0x00, dcn, dcv), (0x10, acn, acv)):
+        t = bytes([tc]) + bytes(n) + bytes(vals)
+        out += b'\xff\xc4' + (len(t) + 2).to_bytes(2, 'big') + t
+    if restart:
+        out += b'\xff\xdd\x00\x04' + restart.to_bytes(2, 'big')
+    out += b'\xff\xda' + (8).to_bytes(2, 'big') + b'\x01\x01\x00\x00\x3f\x00'
+    acc_bits, nb, body = 0, 0, bytearray()
+
+    def put(val, length):
+        nonlocal acc_bits, nb
+        acc_bits = (acc_bits << length) | (val & ((1 << length) - 1))
+        nb += length
+        while nb >= 8:
+            nb -= 8
+            byte = (acc_bits >> nb) & 0xFF
+            body.append(byte)
+            if byte == 0xFF:
+                body.append(0)
+        acc_bits &= (1 << nb) - 1 if nb else 0
+
+    def flush():
+        if nb:
+            put((1 << (8 - nb)) - 1, 8 - nb)
+
+    for i, ((c, d), ac) in enumerate(syms):
+        if restart and i and i % restart == 0:
+            flush()
+            body.extend([0xFF, 0xD0 + (i // restart - 1) % 8])
+        put(*dcc[c])
+        if c:
+            put(d if d >= 0 else d + (1 << c) - 1, c)
+        for s_, x, n in ac:
+            put(*acc[s_])
+            if n:
+                put(x if x >= 0 else x + (1 << n) - 1, n)
+    flush()
+    return bytes(out + body + b'\xff\xd9')
+
+
+def jpeg_pillow(img, quality=85, restart=0):
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    opts = {'quality': quality}
+    if restart:
+        opts['restart_marker_blocks'] = restart
+    Image.fromarray(img.astype(np.uint8), 'L').save(buf, 'JPEG', **opts)
+    return buf.getvalue()
+
+
 # ---------- JPEG-LS с рестартами и с сегментом LSE (CharLS их не пишет — собираем сами) ----------
 def jls_encode(frame, bits, near=0):
     import _CharLS  # из пакета pyjpegls
@@ -213,6 +353,7 @@ def stored_values(arr):
 
 def write_case(name, arr, signed, bits, ts, encode, frames):
     raw = arr.tobytes()
+    IDEAL.clear()
     base = make_ds(arr, signed, bits, ExplicitVRLittleEndian, raw, frames)
     if ts == ExplicitVRLittleEndian:
         ds = base
@@ -228,7 +369,7 @@ def write_case(name, arr, signed, bits, ts, encode, frames):
     ds.save_as(path, enforce_file_format=True)
     # проверка независимым декодером: pydicom читает то же, что мы записали
     back = pydicom.dcmread(path).pixel_array.reshape(arr.shape)
-    exact = ts not in (JPEGLSNearLossless, JPEG2000)
+    exact = ts not in (JPEGLSNearLossless, JPEG2000, JPEGBaseline8Bit, JPEGExtended12Bit)
     if exact:
         assert np.array_equal(back, arr), f'{name}: pydicom читает не то, что записано'
     intercept = 0 if signed else -1024
@@ -241,6 +382,12 @@ def write_case(name, arr, signed, bits, ts, encode, frames):
         # для «с потерями» — какой ошибки ждать относительно исходника
         'maxError': int(np.abs(back.astype(np.int64) - arr.astype(np.int64)).max()) if not exact else 0,
     }
+    if ts in (JPEGBaseline8Bit, JPEGExtended12Bit):
+        # обратное DCT не обязано совпадать до единицы: целочисленное IDCT libjpeg на 12 битах
+        # расходится с точным до 2. Поэтому: допуск к libjpeg + точное совпадение с идеальным IDCT
+        meta['tolerance'] = 2 if bits > 8 else 1
+        if IDEAL:
+            meta['ideal'] = (np.stack(IDEAL).astype(np.int64) + intercept).ravel().tolist()
     (OUT / f'{name}.json').write_text(json.dumps(meta))
     print(name, path.stat().st_size, 'bytes', 'maxErr', meta['maxError'])
 
@@ -273,13 +420,22 @@ write_case('jls-rst1-u12', rst, False, 12, JPEGLSLossless, lambda f: jls_with_re
 write_case('jls-rst3-s16', s16, True, 16, JPEGLSLossless, lambda f: jls_with_restart(f, 16, 3, dri_len=5), 1)
 write_case('jls-lse-u12', u12, False, 12, JPEGLSLossless, lambda f: jls_with_lse(f, 12, 16), 1)
 
+# JPEG с потерями: 8 бит (Pillow), 12 бит (свой кодер): неполные блоки по краям, рестарты, 16-битные таблицы
+write_case('jpgb-u8', u8, False, 8, JPEGBaseline8Bit, lambda f: jpeg_pillow(f), 1)
+write_case('jpgb-u8-rst', u8, False, 8, JPEGBaseline8Bit, lambda f: jpeg_pillow(f, 70, restart=2), 1)
+write_case('jpgx-u12', u12, False, 12, JPEGExtended12Bit, lambda f: jpeg_dct(f, 12, 0.5, pq=1), 1)
+write_case('jpgx-u12-rst', u12, False, 12, JPEGExtended12Bit, lambda f: jpeg_dct(f, 12, 1.0, restart=3), 1)
+u12m = phantom(33, 41, 3, False, 12, seed=5)
+write_case('jpgx-u12-multi', u12m, False, 12, JPEGExtended12Bit, lambda f: jpeg_dct(f, 12, 0.3, pq=1), 3)
+
 # ---------- внешний эталон из тестовых файлов pydicom ----------
 if REF:
     from pydicom.data import get_testdata_file
     REF.mkdir(parents=True, exist_ok=True)
     names = ['MR_small_jp2klossless.dcm', 'MR_small_jpeg_ls_lossless.dcm', 'MR_small_RLE.dcm', 'JPEGLSNearLossless_16.dcm',
              'JPEG2000.dcm', 'JPEG-LL.dcm', 'JPGLosslessP14SV1_1s_1f_8b.dcm', 'emri_small_jpeg_2k_lossless.dcm',
-             'emri_small_jpeg_ls_lossless.dcm', 'emri_small_RLE.dcm', '693_J2KR.dcm', 'MR2_J2KR.dcm', 'RG1_J2KR.dcm']
+             'emri_small_jpeg_ls_lossless.dcm', 'emri_small_RLE.dcm', '693_J2KR.dcm', 'MR2_J2KR.dcm', 'RG1_J2KR.dcm',
+             'JPGExtended.dcm']
     index = []
     for n in names:
         p = get_testdata_file(n, download=True)

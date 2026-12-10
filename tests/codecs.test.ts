@@ -9,7 +9,7 @@ import { decodeJpegLs } from '../src/viewer/codecs/jpegls';
 
 const FIX = join(__dirname, '..', 'testdata', 'codecs');
 
-interface Fixture { file: string; transferSyntax: string; rows: number; cols: number; frames: number; exact: boolean; values: number[]; maxError: number }
+interface Fixture { file: string; transferSyntax: string; rows: number; cols: number; frames: number; exact: boolean; values: number[]; maxError: number; tolerance?: number; ideal?: number[] }
 
 async function decodeAll(path: string) {
   const dcm = await parseDicom(new Uint8Array(readFileSync(path)));
@@ -30,7 +30,15 @@ describe('свои фикстуры', () => {
       expect([dcm.rows, dcm.cols, dcm.frames]).toEqual([fx.rows, fx.cols, fx.frames]);
       // и без потерь, и с потерями — точное совпадение: для сжатия с потерями эталон — то, что
       // раскодировали OpenJPEG/CharLS (через pydicom), а не исходник
-      expect(Array.from(out)).toEqual(fx.values);
+      if (fx.tolerance) {
+        // JPEG с потерями: обратное DCT у декодеров может разойтись на единицу (T.81 это допускает)
+        let worst = 0;
+        for (let i = 0; i < fx.values.length; i++) worst = Math.max(worst, Math.abs(out[i] - fx.values[i]));
+        expect(worst).toBeLessThanOrEqual(fx.tolerance);
+        expect(out.length).toBe(fx.values.length);
+        // а с точным (float) обратным DCT тех же коэффициентов — совпадение до единицы отсчёта
+        if (fx.ideal) expect(Array.from(out)).toEqual(fx.ideal);
+      } else expect(Array.from(out)).toEqual(fx.values);
       if (!fx.exact) expect(fx.maxError).toBeGreaterThan(0); // фикстура и правда с потерями
     });
   }
@@ -40,7 +48,7 @@ const REF = process.env.JAWVIEW_CODEC_REF ?? 'D:/tish-samples/codec-ref';
 const hasRef = existsSync(join(REF, 'index.json'));
 
 describe.skipIf(!hasRef)('внешний эталон (pydicom)', () => {
-  const index = hasRef ? (JSON.parse(readFileSync(join(REF, 'index.json'), 'utf8')) as { file: string; rows: number; cols: number; frames: number; signed: number; bitsStored: number }[]) : [];
+  const index = hasRef ? (JSON.parse(readFileSync(join(REF, 'index.json'), 'utf8')) as { file: string; transferSyntax: string; rows: number; cols: number; frames: number; signed: number; bitsStored: number }[]) : [];
   for (const r of index) {
     it(r.file, async () => {
       const buf = new Uint8Array(readFileSync(join(REF, r.file)));
@@ -60,16 +68,18 @@ describe.skipIf(!hasRef)('внешний эталон (pydicom)', () => {
       const maxStored = (1 << r.bitsStored) - 1;
       const unInvert = (v: number) => (dcm.mono1 ? (r.signed ? 0 : maxStored) - v : v);
       for (let i = 0; i < out.length; i++) vals.push(unInvert(Math.round((out[i] - intercept) / slope)));
+      // JPEG с потерями — расхождение обратного DCT на единицу допустимо
+      const tol = r.transferSyntax === '1.2.840.10008.1.2.4.50' || r.transferSyntax === '1.2.840.10008.1.2.4.51' ? 1 : 0;
       let worst = 0, bad = 0;
       for (let i = 0; i < ref.length; i++) {
         // значения за пределами int16 обрезаются при чтении — их не сравниваем
         const expected = Math.round(unInvert(ref[i]) * slope + intercept);
         if (expected > 32767 || expected < -32768) continue;
         const d = Math.abs(vals[i] - ref[i]);
-        if (d > 0) bad++;
+        if (d > tol) bad++;
         worst = Math.max(worst, d);
       }
-      expect({ file: r.file, worst, bad }).toEqual({ file: r.file, worst: 0, bad: 0 });
+      expect({ file: r.file, worst: Math.max(0, worst - tol), bad }).toEqual({ file: r.file, worst: 0, bad: 0 });
     }, 60000);
   }
 });

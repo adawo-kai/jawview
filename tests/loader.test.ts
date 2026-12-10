@@ -152,15 +152,22 @@ describe('понятные ошибки', () => {
     const junk = new File([new Uint8Array(4096).fill(7)], 'IM0001');
     await expect(open([junk])).rejects.toMatchObject({ code: 'no-dicom' });
   });
-  it('JPEG с потерями — «файлы сжаты» с названием формата', async () => {
-    const buf = Uint8Array.from(readFileSync(join(ROOT, "testdata/codecs/jll-s16.dcm")));
-    // подменяем UID синтаксиса передачи 1.2.840.10008.1.2.4.70 → …4.50 (та же длина)
-    const s = Buffer.from(buf).toString('latin1');
-    const at = s.indexOf('1.2.840.10008.1.2.4.70');
+  /** jll-s16 с подменённым UID синтаксиса передачи (…4.70 → другой той же длины) */
+  const relabel = (uid: string) => {
+    const buf = Uint8Array.from(readFileSync(join(ROOT, 'testdata/codecs/jll-s16.dcm')));
+    const at = Buffer.from(buf).toString('latin1').indexOf('1.2.840.10008.1.2.4.70');
     expect(at).toBeGreaterThan(0);
-    buf.set(Buffer.from('1.2.840.10008.1.2.4.50', 'latin1'), at);
-    const err = await open([new File([buf], 'IM1')]).catch((e) => e);
+    buf.set(Buffer.from(uid, 'latin1'), at);
+    return new File([buf], 'IM1');
+  };
+  it('неподдерживаемое сжатие — «файлы сжаты» с названием формата', async () => {
+    const err = await open([relabel('1.2.840.10008.1.2.4.92')]).catch((e) => e);
     expect(err).toBeInstanceOf(LoadError);
-    expect(err).toMatchObject({ code: 'compressed', detail: 'JPEG Baseline' });
+    expect(err).toMatchObject({ code: 'compressed', detail: 'JPEG 2000 Part 2 Lossless' });
+  });
+  it('помечен «JPEG Baseline», а внутри JPEG без потерь — всё равно открывается', async () => {
+    const good = await open([new File([readFileSync(join(ROOT, 'testdata/codecs/jll-s16.dcm'))], 'IM1')]);
+    const bad = await open([relabel('1.2.840.10008.1.2.4.50')]);
+    expect(Array.from(bad.data)).toEqual(Array.from(good.data));
   });
 });

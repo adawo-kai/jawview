@@ -131,7 +131,7 @@ await check('запись видео вращения: идёт и отменя�
   if (saved) throw new Error('после отмены сохранился файл');
 });
 
-for (const f of ['jll-s16-multi.dcm', 'jls-s16-multi.dcm', 'j2k-s16-multi.dcm', 'rle-s16.dcm']) {
+for (const f of ['jll-s16-multi.dcm', 'jls-s16-multi.dcm', 'j2k-s16-multi.dcm', 'jpgx-u12-multi.dcm', 'rle-s16.dcm']) {
   await check(`сжатый DICOM ${f}`, async (page) => {
     await page.goto(`${BASE}/viewer.html`);
     await page.setInputFiles('#pickFiles', join(ROOT, 'testdata/codecs', f));

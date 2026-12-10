@@ -55,12 +55,12 @@ describe('diagReport', () => {
   it('неподдерживаемое сжатие видно в отчёте', async () => {
     const buf = Uint8Array.from(readFileSync(join(ROOT, 'testdata/codecs/jll-s16.dcm')));
     const s = Buffer.from(buf).toString('latin1');
-    buf.set(Buffer.from('1.2.840.10008.1.2.4.50', 'latin1'), s.indexOf('1.2.840.10008.1.2.4.70'));
+    buf.set(Buffer.from('1.2.840.10008.1.2.4.92', 'latin1'), s.indexOf('1.2.840.10008.1.2.4.70'));
     const files = [new File([buf], 'IM1')];
     const err = await openAny(files, () => undefined).catch((e) => e);
     const r = await diagReport(files, err, ENV);
-    expect(r).toContain('error: compressed · JPEG Baseline');
-    expect(r).toContain('1.2.840.10008.1.2.4.50 JPEG Baseline [not supported]');
+    expect(r).toContain('error: compressed · JPEG 2000 Part 2 Lossless');
+    expect(r).toContain('1.2.840.10008.1.2.4.92 JPEG 2000 Part 2 Lossless [not supported]');
     expect(r).toContain('result: DICOM image × 1');
   });
 

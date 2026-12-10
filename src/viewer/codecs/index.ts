@@ -5,8 +5,11 @@
 import { Decoder as LosslessDecoder } from 'jpeg-lossless-decoder-js';
 import { decodeJpegLs } from './jpegls';
 import { decodeJ2k, initJ2k } from './j2k';
+import { decodeJpeg } from './jpeg';
 
 export const CODEC_TS = {
+  jpegBaseline: '1.2.840.10008.1.2.4.50',
+  jpegExtended: '1.2.840.10008.1.2.4.51',
   jpegLossless: '1.2.840.10008.1.2.4.57',
   jpegLosslessSV1: '1.2.840.10008.1.2.4.70',
   jpegLs: '1.2.840.10008.1.2.4.80',
@@ -18,7 +21,7 @@ export const CODEC_TS = {
 } as const;
 
 export const CODEC_SUPPORTED = new Set<string>([
-  CODEC_TS.jpegLossless, CODEC_TS.jpegLosslessSV1, CODEC_TS.jpegLs, CODEC_TS.jpegLsNear, CODEC_TS.j2kLossless, CODEC_TS.j2k,
+  CODEC_TS.jpegBaseline, CODEC_TS.jpegExtended, CODEC_TS.jpegLossless, CODEC_TS.jpegLosslessSV1, CODEC_TS.jpegLs, CODEC_TS.jpegLsNear, CODEC_TS.j2kLossless, CODEC_TS.j2k,
 ]);
 
 /** Подготовить декодер для синтаксиса передачи (асинхронная загрузка там, где она нужна) */
@@ -48,10 +51,30 @@ function toBytes(src: ArrayLike<number>, n: number, bpp: number): Uint8Array {
   return out;
 }
 
+/** Какой маркер SOFn у потока JPEG (−1, если не нашли) */
+function jpegSof(d: Uint8Array): number {
+  for (let p = 2; p + 4 <= d.length;) {
+    if (d[p] !== 0xff) return -1;
+    const m = d[p + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return m;
+    if (m === 0xda) return -1;
+    p += 2 + ((d[p + 2] << 8) | d[p + 3]);
+  }
+  return -1;
+}
+
 export function decodeFrame(ts: string, data: Uint8Array, f: FrameInfo): Uint8Array {
   const n = f.rows * f.cols;
   const bpp = f.bitsAllocated / 8;
   switch (ts) {
+    case CODEC_TS.jpegBaseline:
+    case CODEC_TS.jpegExtended: {
+      // встречаются файлы с неверной меткой: синтаксис «Baseline», а внутри JPEG без потерь (SOF3)
+      if (jpegSof(data) === 0xc3) return decodeFrame(CODEC_TS.jpegLossless, data, f);
+      const img = decodeJpeg(data);
+      if (img.width !== f.cols || img.height !== f.rows) throw new CodecError('jpeg: size mismatch');
+      return toBytes(img.data, n, bpp);
+    }
     case CODEC_TS.jpegLossless:
     case CODEC_TS.jpegLosslessSV1: {
       const copy = data.slice(); // декодер хранит ссылку на буфер

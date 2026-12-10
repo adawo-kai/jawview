@@ -1,7 +1,7 @@
 // Минимальный, но честный парсер DICOM для КЛКТ/КТ.
 // Поддержка: Implicit/Explicit VR Little Endian, Deflated, RLE Lossless, JPEG Lossless,
-// JPEG-LS, JPEG 2000 (декодеры в ./codecs), одиночные срезы и Enhanced multi-frame.
-// JPEG с потерями (baseline/extended) и HTJ2K — понятная ошибка.
+// JPEG-LS, JPEG 2000, JPEG с потерями 8/12 бит (декодеры в ./codecs), одиночные срезы и
+// Enhanced multi-frame. HTJ2K, прогрессивный JPEG и цвет — понятная ошибка.
 
 export const TS = {
   implicitLE: '1.2.840.10008.1.2',
@@ -25,6 +25,8 @@ const TS_NAMES: Record<string, string> = {
   '1.2.840.10008.1.2.4.81': 'JPEG-LS Near-lossless',
   '1.2.840.10008.1.2.4.90': 'JPEG 2000 Lossless',
   '1.2.840.10008.1.2.4.91': 'JPEG 2000',
+  '1.2.840.10008.1.2.4.92': 'JPEG 2000 Part 2 Lossless',
+  '1.2.840.10008.1.2.4.93': 'JPEG 2000 Part 2',
   '1.2.840.10008.1.2.4.201': 'HTJ2K Lossless',
   '1.2.840.10008.1.2.4.203': 'HTJ2K',
 };
