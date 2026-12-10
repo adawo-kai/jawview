@@ -380,11 +380,32 @@ export function autoNumber(v: Volume, thr: number, zOcc: number, upper: boolean,
     return near.idx + sgn * (pl - near.place);
   };
 
+  const wExpOf = (s: Tooth) => {
+    const idx = idxOf(s);
+    return idx < 0 || idx > 15 ? 0 : (upper ? WIDTH_UP : WIDTH_LO)[fdiAt(idx, upper) % 10];
+  };
+  const splitSlot = (s: Tooth, k: number) => {
+    slots.splice(slots.indexOf(s), 1, ...splitRange(m, s.a, s.b, k).map(([a, b]): Slot => ({ kind: 'tooth', a, b })));
+  };
   // слишком широкий для своего номера кусок — сросшиеся соседи: делим и нумеруем заново
-  for (let it = 0; it < 6; it++) {
+  for (let it = 0; it < 12; it++) {
     number();
     if (bound.length < 2 || !sgn) break;
     let changed = false;
+    // между двумя отмеченными зубами число зубов известно точно (по номерам). Нижние резцы
+    // стоят так тесно, что провалов плотности между ними нет: недостающих добираем, деля самый
+    // широкий для своего номера кусок
+    const byPlace = [...bound].sort((x, y) => x.place - y.place);
+    for (let q = 0; q + 1 < byPlace.length && !changed; q++) {
+      const A = byPlace[q], B = byPlace[q + 1];
+      const need = Math.abs(B.idx - A.idx) - 1, have = B.place - A.place - 1;
+      if (have >= need || A.slot === B.slot) continue;
+      const between = teeth.filter((t) => place.get(t)! > A.place && place.get(t)! < B.place);
+      let worst: Tooth | null = null, wr = 0;
+      for (const t of between) { const e = wExpOf(t), r = e ? ((t.b - t.a) * DS) / e : 0; if (r > wr) { wr = r; worst = t; } }
+      if (worst && wr >= 1.3) { splitSlot(worst, 2); changed = true; }
+    }
+    if (changed) continue;
     for (const s of teeth) {
       const idx = idxOf(s);
       if (idx < 0 || idx > 15) continue;
@@ -401,6 +422,62 @@ export function autoNumber(v: Volume, thr: number, zOcc: number, upper: boolean,
       break;
     }
     if (!changed) break;
+  }
+  // за крайними отмеченными зубами число зубов неизвестно: решаем для каждого куска «один зуб
+  // или два сросшихся» так, чтобы ширины лучше всего легли на типичные (динамическое
+  // программирование). Деление без провала плотности штрафуется — делим, только когда это
+  // заметно лучше объясняет весь ряд до конца дуги
+  if (bound.length >= 2 && sgn && outerSplits()) number();
+  function outerSplits(): boolean {
+    const byPlace = [...bound].sort((x, y) => x.place - y.place);
+    const toSplit: Tooth[] = [];
+    for (const side of [-1, 1]) {
+      const A = side < 0 ? byPlace[0] : byPlace[byPlace.length - 1];
+      // кусок самого отмеченного зуба тоже может оказаться «двумя»: тогда отмеченный — внутренняя
+      // половина (отметка должна в неё попасть), а внешняя — его сосед
+      const own = anchorAt.find((x) => x.fdi === A.fdi)!;
+      const mid = (A.slot.a + A.slot.b) / 2;
+      const ownSplit = side < 0 ? own.i > mid : own.i < mid;
+      const seq: Slot[] = [];
+      for (let i = slots.indexOf(A.slot) + (ownSplit ? 0 : side); i >= 0 && i < slots.length; i += side) seq.push(slots[i]);
+      const step = sgn * side;
+      const W = upper ? WIDTH_UP : WIDTH_LO;
+      const memo = new Map<string, { c: number; k: number[] }>();
+      const best = (j: number, idx: number): { c: number; k: number[] } => {
+        if (j >= seq.length) return { c: 0, k: [] };
+        const key = j + ':' + idx;
+        const hit = memo.get(key);
+        if (hit) return hit;
+        const sl = seq[j];
+        let res: { c: number; k: number[] };
+        if (sl.kind === 'gap') {
+          const r = best(j + 1, idx + step * sl.n);
+          res = { c: r.c, k: [0, ...r.k] };
+        } else {
+          const w = (sl.b - sl.a) * DS;
+          res = { c: Infinity, k: [] };
+          for (const k of [1, 2]) {
+            if (k === 2 && w < 7) continue; // два зуба уже 7 мм не бывают
+            let exp = 0, beyond = 0;
+            for (let q = 0; q < k; q++) {
+              const ix = idx + step * q;
+              if (ix < 0 || ix > 15) beyond++; // за краем дуги (за восьмым зубом)
+              else exp += W[fdiAt(ix, upper) % 10];
+            }
+            let c = beyond ? 0.5 * beyond : Math.log(w / exp) ** 2;
+            if (k === 2) c += 0.12;
+            const r = best(j + 1, idx + step * k);
+            if (c + r.c < res.c) res = { c: c + r.c, k: [k, ...r.k] };
+          }
+        }
+        memo.set(key, res);
+        return res;
+      };
+      const plan = best(0, ownSplit ? A.idx : A.idx + step);
+      plan.k.forEach((k, j) => { if (k === 2) toSplit.push(seq[j] as Tooth); });
+    }
+    for (const t of toSplit) splitSlot(t, 2);
+    return toSplit.length > 0;
   }
   if (bound.length < 2 || !sgn) return { ...empty, found: teeth.length, anchors: bound.length };
 
