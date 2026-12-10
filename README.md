@@ -102,7 +102,9 @@ python scripts/make-codec-fixtures.py testdata/codecs D:/tish-samples/codec-ref
 ## Тесты
 
 ```bash
-npm test        # vitest: декодеры, парсер, NIfTI, переводы
+npm test        # vitest: декодеры, загрузка DICOM/ZIP/NIfTI, панорама, переводы
+npm run typecheck
+npm run build && npm run smoke   # браузер (Edge или Chrome): лендинг, демо, сжатые DICOM, офлайн-файл
 ```
 
 ## Демо-снимок и его источник
