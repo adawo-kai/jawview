@@ -7,7 +7,8 @@ import { archSvg } from './archchart';
 // «Первый моляр, внизу справа»: пациенту понятнее, чем номер
 const toothName = (fdi: number) => { const k = t(`fdiN.${fdi % 10}`); return `${k.charAt(0).toUpperCase()}${k.slice(1)}, ${t(`tn.where.${Math.floor(fdi / 10)}`)}`; };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const fmtDate = (d?: string) => (d && d.length === 8 ? `${d.slice(6, 8)}.${d.slice(4, 6)}.${d.slice(0, 4)}` : d ?? '—');
+// дата из файла снимка (DICOM DA, ГГГГММДД) — это чужой текст: экранируем, как и всё остальное из файла
+const fmtDate = (d?: string) => esc(d && d.length === 8 ? `${d.slice(6, 8)}.${d.slice(4, 6)}.${d.slice(0, 4)}` : d ?? '—');
 
 export function buildReport(
   v: Viewer,
