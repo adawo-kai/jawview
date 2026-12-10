@@ -1,0 +1,118 @@
+{
+ "spacingEstimated": 0.35,
+ "source": "STS-3D-Tooth (Integrity_L_001), CC BY 4.0, Wang et al., Scientific Data 12, 117 (2025)",
+ "teeth": [
+  {
+   "fdi": 11,
+   "voxels": 23208
+  },
+  {
+   "fdi": 13,
+   "voxels": 31391
+  },
+  {
+   "fdi": 14,
+   "voxels": 27476
+  },
+  {
+   "fdi": 15,
+   "voxels": 23339
+  },
+  {
+   "fdi": 16,
+   "voxels": 37295
+  },
+  {
+   "fdi": 17,
+   "voxels": 40573
+  },
+  {
+   "fdi": 18,
+   "voxels": 28790
+  },
+  {
+   "fdi": 21,
+   "voxels": 25429
+  },
+  {
+   "fdi": 22,
+   "voxels": 24470
+  },
+  {
+   "fdi": 23,
+   "voxels": 32959
+  },
+  {
+   "fdi": 24,
+   "voxels": 28024
+  },
+  {
+   "fdi": 25,
+   "voxels": 26717
+  },
+  {
+   "fdi": 26,
+   "voxels": 41936
+  },
+  {
+   "fdi": 27,
+   "voxels": 39089
+  },
+  {
+   "fdi": 31,
+   "voxels": 28497
+  },
+  {
+   "fdi": 32,
+   "voxels": 30815
+  },
+  {
+   "fdi": 33,
+   "voxels": 23286
+  },
+  {
+   "fdi": 34,
+   "voxels": 20906
+  },
+  {
+   "fdi": 35,
+   "voxels": 43069
+  },
+  {
+   "fdi": 36,
+   "voxels": 38785
+  },
+  {
+   "fdi": 37,
+   "voxels": 35072
+  },
+  {
+   "fdi": 41,
+   "voxels": 27238
+  },
+  {
+   "fdi": 42,
+   "voxels": 30243
+  },
+  {
+   "fdi": 43,
+   "voxels": 24051
+  },
+  {
+   "fdi": 44,
+   "voxels": 20881
+  },
+  {
+   "fdi": 45,
+   "voxels": 41250
+  },
+  {
+   "fdi": 46,
+   "voxels": 43081
+  },
+  {
+   "fdi": 47,
+   "voxels": 33333
+  }
+ ]
+}

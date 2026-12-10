@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0f1b22" />
+  <meta name="tish-clinic" content="" />
+  <title data-i18n-doc-title="viewer.docTitle">Тиш — просмотр 3D-снимка</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230F1B22'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23F2B705' stroke-width='2'/%3E%3Cpath d='M16 4v24M4 16h24' stroke='%23F2B705' stroke-width='1.5'/%3E%3C/svg%3E" />
+</head>
+<body class="viewer-body">
+  <div class="app" id="app">
+    <header class="topbar">
+      <a class="brand" href="./index.html" data-home>
+        <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg>
+        <span class="brand-name" data-i18n="brand">Тиш</span>
+      </a>
+      <div class="clinic-badge" id="clinicBadge" hidden><img id="clinicLogo" alt="" hidden /><span id="clinicName"></span></div>
+      <div class="study" id="study" hidden>
+        <span class="study-title" id="studyTitle"></span>
+        <span class="study-sub" id="studySub"></span>
+      </div>
+      <div class="layout-switch" role="tablist" id="layoutSwitch" hidden>
+        <button type="button" data-layout="3d" aria-pressed="true"><svg viewBox="0 0 20 20"><path d="M6 3.5c-1.6 0-2.6 1.4-2.3 3.4l1 6.3c.2 1.4.9 2.3 1.6 2.3s1-1 1.3-2.4l.6-2.2c.2-.7.6-1 1-1s.8.3 1 1l.6 2.2c.3 1.4.6 2.4 1.3 2.4s1.4-.9 1.6-2.3l1-6.3c.3-2-.7-3.4-2.3-3.4-1.3 0-2 .8-3.2.8S7.3 3.5 6 3.5z" fill="none"/></svg><span data-i18n="layout.3d">Зубы в 3D</span></button>
+        <button type="button" data-layout="grid" aria-pressed="false"><svg viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1"/><rect x="11" y="11" width="6.5" height="6.5" rx="1"/></svg><span data-i18n="layout.grid">Срезы</span></button>
+        <button type="button" data-layout="pano" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M2.5 13c2.5-6 12.5-6 15 0" fill="none"/><rect x="2.5" y="3" width="15" height="4" rx="1"/></svg><span data-i18n="layout.pano">Панорама</span></button>
+      </div>
+      <div class="topbar-right">
+        <div data-lang-switch></div>
+        <button type="button" class="btn btn-ghost" id="compareBtn" hidden data-i18n-title="cmp.title"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="6.5" height="12" rx="1.5"/><rect x="11" y="4" width="6.5" height="12" rx="1.5"/></svg><span data-i18n="cmp.btn">Сравнить</span></button>
+        <button type="button" class="btn btn-ghost" id="openAnother" hidden data-i18n-title="viewer.openAnother"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6V15a1.5 1.5 0 0 0 1.5 1.5h12A1.5 1.5 0 0 0 17.5 15V8A1.5 1.5 0 0 0 16 6.5H9.5L8 4.5H4A1.5 1.5 0 0 0 2.5 6z"/></svg><span data-i18n="viewer.openAnother">Открыть другой</span></button>
+        <button type="button" class="btn btn-primary" id="reportBtn" hidden><span class="long" data-i18n="viewer.report">Отчёт для врача</span><span class="short" data-i18n="viewer.reportShort">Отчёт</span></button>
+      </div>
+    </header>
+
+    <nav class="toolbar" id="toolbar" aria-label="Tools" hidden>
+      <button type="button" data-tool="pointer" data-i18n-title="tool.pointer" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v5.5M12 16v5.5M2.5 12H8M16 12h5.5"/></svg><span data-i18n="tool.pointer.s"></span></button>
+      <button type="button" data-tool="wl" data-i18n-title="tool.wl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" class="fill"/></svg><span data-i18n="tool.wl.s"></span></button>
+      <button type="button" data-tool="pan" data-i18n-title="tool.pan"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span data-i18n="tool.pan.s"></span></button>
+      <span class="sep"></span>
+      <button type="button" data-tool="ruler" data-i18n-title="tool.ruler"><svg viewBox="0 0 24 24"><path d="M4 17.5L17.5 4l2.5 2.5L6.5 20z"/><path d="M8 13.5l1.6 1.6M10.5 11l2.2 2.2M13 8.5l1.6 1.6M15.5 6l2.2 2.2"/></svg><span data-i18n="tool.ruler.s"></span></button>
+      <button type="button" data-tool="angle" data-i18n-title="tool.angle"><svg viewBox="0 0 24 24"><path d="M5 19L18 5M5 19h15"/><path d="M11 19a6.5 6.5 0 0 0-2-4.6"/></svg><span data-i18n="tool.angle.s"></span></button>
+      <button type="button" data-tool="arch" data-i18n-title="tool.arch"><svg viewBox="0 0 24 24"><path d="M4 18c0-9 16-9 16 0"/><circle cx="4" cy="18" r="1.6" class="fill"/><circle cx="12" cy="11.3" r="1.6" class="fill"/><circle cx="20" cy="18" r="1.6" class="fill"/></svg><span data-i18n="tool.arch.s"></span></button>
+      <span class="sep"></span>
+      <button type="button" id="actReset" data-i18n-title="tool.reset"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 3.5v3.7h3.7"/></svg><span data-i18n="tool.reset.s"></span></button>
+      <button type="button" id="actInvert" data-i18n-title="tool.invert" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 20L20 4v16z" class="fill"/></svg><span data-i18n="tool.invert.s"></span></button>
+      <button type="button" id="actShot" data-i18n-title="tool.shot"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg><span data-i18n="tool.shot.s"></span></button>
+      <button type="button" id="actClear" data-i18n-title="tool.clear"><svg viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13"/></svg><span data-i18n="tool.clear.s"></span></button>
+      <span class="grow"></span>
+      <button type="button" id="actHelp" data-i18n-title="tool.help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6"/><circle cx="12" cy="17" r=".9" class="fill"/></svg><span data-i18n="tool.help.s"></span></button>
+    </nav>
+
+    <main class="stage" id="stage">
+      <!-- Стартовый экран -->
+      <section class="start" id="start">
+        <div class="drop" id="drop">
+          <div class="clinic-hello" id="clinicHello" hidden>
+            <img id="clinicHelloLogo" alt="" hidden />
+            <p id="clinicHelloText"></p>
+          </div>
+          <svg class="drop-mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg>
+          <h1 id="startTitle" data-i18n="start.title">Перетащите сюда папку со снимком</h1>
+          <p class="lead" id="startLead" data-i18n="start.lead">Папку целиком, как она лежит на диске или флешке из клиники. Тиш сам найдёт снимок и пропустит программы и лишние файлы.</p>
+          <div class="start-actions">
+            <label class="btn btn-primary btn-lg">
+              <input type="file" id="pickFolder" webkitdirectory multiple hidden />
+              <span data-i18n="start.pickFolder">Выбрать папку</span>
+            </label>
+            <label class="btn btn-ghost btn-lg">
+              <input type="file" id="pickFiles" multiple hidden />
+              <span data-i18n="start.pickFiles">Выбрать файлы</span>
+            </label>
+            <button type="button" class="btn btn-link btn-lg" id="openDemo" data-i18n="start.demo">Открыть демо-модель</button>
+          </div>
+          <div class="demo-pick" id="demoPick" hidden>
+            <p data-i18n="demo.pickTitle">Нет своего снимка? Откройте демо:</p>
+            <div class="demo-cards">
+              <button type="button" data-sample="1">
+                <svg viewBox="0 0 44 34" aria-hidden="true"><path class="arch" d="M7 15C7 4 37 4 37 15"/><path class="arch" d="M7 19c0 11 30 11 30 0"/></svg>
+                <b data-i18n="sample.1.name">Все зубы</b><small data-i18n="sample.1.desc">Свои зубы, без пломб и коронок</small>
+              </button>
+              <button type="button" data-sample="2">
+                <svg viewBox="0 0 44 34" aria-hidden="true"><path class="arch" d="M7 15C7 4 37 4 37 15"/><path class="arch" d="M7 19c0 11 30 11 30 0"/><circle class="metal" cx="10" cy="10.5" r="3.2"/><circle class="metal" cx="14" cy="6.8" r="3"/><circle class="metal" cx="32" cy="27" r="3"/></svg>
+                <b data-i18n="sample.2.name">С коронками</b><small data-i18n="sample.2.desc">Металл в 3D виден золотым</small>
+              </button>
+            </div>
+          </div>
+          <p class="usb-hint" id="usbHint" hidden data-i18n="usb.hint">Открыли этот файл с флешки или диска из клиники? Нажмите «Выбрать папку» и укажите папку со снимком рядом с этим файлом — обычно она называется DICOM.</p>
+          <p class="privacy-line">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10.5V8a6 6 0 0 1 12 0v2.5"/><rect x="4.5" y="10.5" width="15" height="10" rx="2"/></svg>
+            <span data-i18n="start.privacy">Файлы читаются только на этом компьютере. Тиш ничего не отправляет в интернет.</span>
+          </p>
+          <div class="install-line" data-install-wrap hidden>
+            <button type="button" class="btn btn-link btn-sm" data-install data-i18n="pwa.installApp">Установить Тиш как приложение</button>
+            <span data-i18n="pwa.why">— будет открываться без браузера и без интернета</span>
+            <p class="install-ios" data-install-ios hidden data-i18n="pwa.ios">На iPhone и iPad: в Safari нажмите «Поделиться», затем «На экран „Домой“».</p>
+          </div>
+        </div>
+        <details class="disc-help">
+          <summary data-i18n="start.discHelp">Где найти снимок на диске из клиники?</summary>
+          <ol>
+            <li data-i18n="start.disc1">Скопируйте содержимое диска или флешки на компьютер: с диска файлы читаются очень медленно.</li>
+            <li data-i18n="start.disc2">Ищите папку DICOM, IMAGES, DATA или папку с длинным номером. Внутри сотни файлов, часто без расширения.</li>
+            <li data-i18n="start.disc3">Программы для Windows (.exe), которые клиника положила рядом, не нужны. Можно перетащить весь диск: Тиш их пропустит.</li>
+          </ol>
+        </details>
+      </section>
+
+      <!-- Загрузка -->
+      <section class="loading" id="loading" hidden>
+        <div class="loading-card">
+          <svg class="spin-mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg>
+          <p class="loading-stage" id="loadStage"></p>
+          <div class="bar"><span id="loadBar"></span></div>
+          <p class="loading-count" id="loadCount"></p>
+        </div>
+      </section>
+
+      <!-- Ошибка -->
+      <section class="error" id="error" hidden>
+        <div class="error-card">
+          <h2 id="errTitle"></h2>
+          <p id="errText"></p>
+          <div class="start-actions">
+            <button type="button" class="btn btn-primary" id="errBack" data-i18n="err.back">Выбрать другую папку</button>
+            <button type="button" class="btn btn-ghost" id="errDemo" data-i18n="start.demo">Открыть демо-модель</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Окна -->
+      <section class="views layout-grid" id="views" hidden>
+        <figure class="view" data-view="axial">
+          <canvas></canvas>
+          <figcaption><i class="dot dot-axial"></i><span data-i18n="plane.axial">Аксиальный</span><b class="slice-num"></b></figcaption>
+        </figure>
+        <figure class="view" data-view="coronal">
+          <canvas></canvas>
+          <figcaption><i class="dot dot-coronal"></i><span data-i18n="plane.coronal">Корональный</span><b class="slice-num"></b></figcaption>
+        </figure>
+        <figure class="view" data-view="sagittal">
+          <canvas></canvas>
+          <figcaption><i class="dot dot-sagittal"></i><span data-i18n="plane.sagittal">Сагиттальный</span><b class="slice-num"></b></figcaption>
+        </figure>
+        <figure class="view view-3d" data-view="3d">
+          <canvas></canvas>
+          <figcaption><i class="dot dot-3d"></i><span data-i18n="plane.3d">3D</span><span class="cmp-name" id="cmpNameA"></span><b class="slice-num" id="q3d"></b></figcaption>
+          <div class="tooth-labels" id="toothLabels"></div>
+          <p class="hint3d" id="hint3d" data-i18n="3d.howto">Тяните, чтобы повернуть. Колесо мыши приближает. Нажмите на зуб, чтобы выбрать его.</p>
+          <div class="dock3d" id="dock3d">
+            <div class="dock-views" id="views3d">
+              <button type="button" data-v="front" data-i18n="3d.front">Спереди</button>
+              <button type="button" data-v="right" data-i18n="3d.right">Справа</button>
+              <button type="button" data-v="left" data-i18n="3d.left">Слева</button>
+              <button type="button" data-v="top" data-i18n="3d.top">Сверху</button>
+              <button type="button" data-v="bottom" data-i18n="3d.bottom">Снизу</button>
+            </div>
+            <span class="dock-sep"></span>
+            <button type="button" id="rotateBtn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/></svg><span data-i18n="3d.rotate">Вращать</span></button>
+            <button type="button" id="labelsBtn" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 7h9l5 5-5 5H4z"/><circle cx="8.5" cy="12" r="1.2"/></svg><span data-i18n="3d.labelsShort">Номера</span></button>
+            <button type="button" id="reset3d"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 3.5v3.7h3.7"/></svg><span data-i18n="3d.reset">Сброс</span></button>
+          </div>
+          <p class="nogl" id="noGl" hidden data-i18n="3d.noWebgl">Этот браузер не поддерживает WebGL2 — 3D недоступно. Срезы работают.</p>
+        </figure>
+        <figure class="view view-3d view-3db" data-view="3db" hidden>
+          <canvas></canvas>
+          <figcaption><i class="dot dot-pano"></i><span class="cmp-name" id="cmpNameB"></span><b class="slice-num" id="q3dB"></b></figcaption>
+          <button type="button" class="btn btn-ghost btn-sm cmp-close" id="cmpClose" data-i18n="cmp.close">Закрыть сравнение</button>
+        </figure>
+        <figure class="view view-pano" data-view="pano">
+          <canvas></canvas>
+          <figcaption><i class="dot dot-pano"></i><span data-i18n="layout.pano">Панорама</span><b class="slice-num" id="panoInfo"></b></figcaption>
+          <div class="pano-empty" id="panoEmpty">
+            <p data-i18n="pano.empty">Отметьте дугу зубов на аксиальном срезе: кликайте вдоль зубов от правой стороны к левой. Или постройте дугу автоматически.</p>
+            <div class="start-actions">
+              <button type="button" class="btn btn-primary" id="autoArch" data-i18n="pano.auto">Построить дугу автоматически</button>
+            </div>
+          </div>
+          <div class="pano-controls">
+            <label><span data-i18n="pano.thickness">Толщина слоя</span> <input type="range" id="panoThick" min="1" max="30" step="1" value="12" /> <output id="panoThickOut">12</output></label>
+            <button type="button" class="btn btn-ghost btn-sm" id="autoArch2" data-i18n="pano.autoShort">Автодуга</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearArch" data-i18n="pano.clear">Сбросить дугу</button>
+          </div>
+        </figure>
+        <figure class="view view-cross" data-view="cross">
+          <div class="cross-strip" id="crossStrip"></div>
+          <figcaption><i class="dot dot-pano"></i><span data-i18n="pano.cross">Поперечные срезы</span></figcaption>
+        </figure>
+      </section>
+    </main>
+
+    <aside class="side" id="side" hidden>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="teeth" aria-selected="true" data-i18n="tab.teeth">Зубы</button>
+        <button type="button" role="tab" data-tab="study" aria-selected="false" data-i18n="tab.study">Снимок</button>
+        <button type="button" role="tab" data-tab="guide" aria-selected="false" data-i18n="tab.guide">Гид</button>
+      </div>
+
+      <div class="tab-panel" data-panel="teeth">
+        <section class="group">
+          <h3 data-i18n="t3.show">Что показать</h3>
+          <div class="jaw-pick" id="jaw3d">
+            <button type="button" data-jaw="both" aria-pressed="true"><svg viewBox="0 0 44 34" aria-hidden="true"><path class="arch" d="M7 15C7 4 37 4 37 15"/><path class="arch" d="M7 19c0 11 30 11 30 0"/></svg><span data-i18n="3d.jawBoth">Все зубы</span></button>
+            <button type="button" data-jaw="upper" aria-pressed="false"><svg viewBox="0 0 44 34" aria-hidden="true"><path class="arch" d="M7 15C7 4 37 4 37 15"/><path class="arch off" d="M7 19c0 11 30 11 30 0"/></svg><span data-i18n="3d.jawUpper">Верхние</span></button>
+            <button type="button" data-jaw="lower" aria-pressed="false"><svg viewBox="0 0 44 34" aria-hidden="true"><path class="arch off" d="M7 15C7 4 37 4 37 15"/><path class="arch" d="M7 19c0 11 30 11 30 0"/></svg><span data-i18n="3d.jawLower">Нижние</span></button>
+          </div>
+          <label class="slider slider-col"><span data-i18n="3d.glass">Кость вокруг зубов</span><input type="range" id="glassVal" min="0" max="100" value="60" /><small class="ends"><span data-i18n="3d.glassOff">скрыть</span><span data-i18n="3d.glassOn">показать</span></small></label>
+          <label class="toggle"><input type="checkbox" id="optSee" /><span data-i18n="3d.seeLong">Просвет: видны каналы и пломбы внутри зубов</span></label>
+        </section>
+
+        <section class="group">
+          <h3 data-i18n="t3.pick">Выберите зуб</h3>
+          <p class="hint" id="chartHint" data-i18n="t3.pickHint">На схеме ниже или прямо на 3D-модели.</p>
+          <div class="auto-num" id="autoNum" hidden>
+            <p id="autoText"></p>
+            <ul class="auto-progress" id="autoProgress"></ul>
+            <button type="button" class="btn btn-ghost btn-sm" id="autoToggle" hidden></button>
+          </div>
+          <div class="tooth-chart" id="toothChart"></div>
+          <p class="chart-absent" id="chartAbsent" hidden></p>
+          <ul class="chart-legend" id="chartLegend" aria-label="Обозначения"></ul>
+        </section>
+
+        <section class="group my-marks" id="myMarks" hidden>
+          <h3 data-i18n="marks.title">Мои отметки</h3>
+          <ul id="marksList"></ul>
+          <button type="button" class="btn btn-primary btn-sm" id="marksReport" data-i18n="marks.report">Показать врачу: открыть отчёт</button>
+        </section>
+
+        <section class="group tooth-card" id="toothEditor" hidden>
+          <div class="tc-head"><h3 id="toothTitle"></h3><button type="button" class="tc-x" id="tcClose" data-i18n-title="3d.deselect">×</button></div>
+          <p class="hint" id="toothSub"></p>
+          <div class="tc-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="tcIsolate" aria-pressed="false" data-i18n="3d.isolate">Показать отдельно</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="tcSlices" data-i18n="3d.toSlices">Срезы через этот зуб</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="tcRenumber" aria-pressed="false" hidden data-i18n="t3.renumber">Другой номер</button>
+          </div>
+          <h4 data-i18n="teeth.noteTitle">Заметка для врача</h4>
+          <p class="hint" data-i18n="marks.hint">Отметка попадёт в отчёт для врача. «Беспокоит» и «Вопрос врачу» будут в начале.</p>
+          <div class="chips" id="toothStatus">
+            <button type="button" data-st="note" data-i18n="ts.note">Заметка</button>
+            <button type="button" data-st="question" data-i18n="ts.question">Вопрос врачу</button>
+            <button type="button" data-st="treated" data-i18n="ts.treated">Лечили</button>
+            <button type="button" data-st="planned" data-i18n="ts.planned">Предстоит лечение</button>
+            <button type="button" data-st="pain" data-i18n="ts.pain">Беспокоит</button>
+            <button type="button" data-st="missing" data-i18n="ts.missing">Нет зуба</button>
+          </div>
+          <textarea id="toothText" rows="3" data-i18n-ph="teeth.placeholder"></textarea>
+          <div class="row-actions">
+            <button type="button" class="btn btn-link btn-sm" id="toothBind" data-i18n="teeth.bind">Привязать к перекрестию</button>
+            <button type="button" class="btn btn-link btn-sm" id="toothDelete" data-i18n="teeth.delete">Удалить заметку</button>
+          </div>
+        </section>
+
+        <details class="group adv">
+          <summary data-i18n="3d.advanced">Дополнительно: режимы 3D, обрезка, качество</summary>
+          <h3 data-i18n="3d.mode">Режим</h3>
+          <div class="seg" id="mode3d">
+            <button type="button" data-mode="teeth" aria-pressed="true" data-i18n="3d.teeth">Зубы</button>
+            <button type="button" data-mode="dvr" aria-pressed="false" data-i18n="3d.dvr">Объём</button>
+            <button type="button" data-mode="iso" aria-pressed="false" data-i18n="3d.iso">Поверхность</button>
+            <button type="button" data-mode="mip" aria-pressed="false" data-i18n="3d.mip">MIP</button>
+          </div>
+          <div id="teethOpts" hidden></div>
+          <div class="chips" id="tf3d" hidden>
+            <button type="button" data-tf="bone" aria-pressed="true" data-i18n="tf.bone">Кость</button>
+            <button type="button" data-tf="teeth" aria-pressed="false" data-i18n="tf.teeth">Зубы и пломбы</button>
+            <button type="button" data-tf="skin" aria-pressed="false" data-i18n="tf.skin">С мягкими тканями</button>
+            <button type="button" data-tf="xray" aria-pressed="false" data-i18n="tf.xray">Рентген</button>
+          </div>
+          <label class="slider" id="isoRow"><span id="isoLabel" data-i18n="3d.toothThreshold">Порог зуба</span><input type="range" id="isoVal" /><output id="isoOut"></output></label>
+          <p class="hint" data-i18n="3d.goldHint"></p>
+          <h3 data-i18n="3d.clip">Обрезка объёма</h3>
+          <label class="slider"><span data-i18n="3d.clipFront">Спереди</span><input type="range" min="0" max="100" value="0" data-clip="y0" /></label>
+          <label class="slider"><span data-i18n="3d.clipBack">Сзади</span><input type="range" min="0" max="100" value="100" data-clip="y1" /></label>
+          <label class="slider"><span data-i18n="3d.clipBottom">Снизу</span><input type="range" min="0" max="100" value="0" data-clip="z0" /></label>
+          <label class="slider"><span data-i18n="3d.clipTop">Сверху</span><input type="range" min="0" max="100" value="100" data-clip="z1" /></label>
+          <label class="slider"><span data-i18n="3d.clipRight">Справа</span><input type="range" min="0" max="100" value="0" data-clip="x0" /></label>
+          <label class="slider"><span data-i18n="3d.clipLeft">Слева</span><input type="range" min="0" max="100" value="100" data-clip="x1" /></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="clipReset" data-i18n="3d.clipReset">Сбросить обрезку</button>
+          <h3 data-i18n="3d.quality">Качество</h3>
+          <div class="seg" id="quality3d">
+            <button type="button" data-q="lite" aria-pressed="false" data-i18n="q.lite">Лёгкое</button>
+            <button type="button" data-q="normal" aria-pressed="true" data-i18n="q.normal">Обычное</button>
+            <button type="button" data-q="high" aria-pressed="false" data-i18n="q.high">Высокое</button>
+          </div>
+          <p class="hint" data-i18n="q.hint"></p>
+        </details>
+      </div>
+
+      <div class="tab-panel" data-panel="study" hidden>
+        <section class="group">
+          <h3 data-i18n="side.contrast">Контраст</h3>
+          <div class="chips" id="wlPresets">
+            <button type="button" data-wl="bone"><span data-i18n="wl.bone">Кость</span><kbd>1</kbd></button>
+            <button type="button" data-wl="teeth"><span data-i18n="wl.teeth">Зубы</span><kbd>2</kbd></button>
+            <button type="button" data-wl="soft"><span data-i18n="wl.soft">Мягкие ткани</span><kbd>3</kbd></button>
+            <button type="button" data-wl="auto"><span data-i18n="wl.auto">Авто</span><kbd>4</kbd></button>
+            <button type="button" data-wl="full"><span data-i18n="wl.full">Весь диапазон</span><kbd>5</kbd></button>
+          </div>
+          <label class="slider"><span data-i18n="wl.center">Уровень</span><input type="range" id="wlCenter" /><output id="wlCenterOut"></output></label>
+          <label class="slider"><span data-i18n="wl.width">Ширина</span><input type="range" id="wlWidth" /><output id="wlWidthOut"></output></label>
+          <p class="hint" data-i18n="wl.hint">Быстрее: тяните правой кнопкой мыши по срезу.</p>
+          <label class="toggle"><input type="checkbox" id="optSmooth" checked /><span data-i18n="opt.smooth">Сглаживание при увеличении</span></label>
+        </section>
+
+        <section class="group">
+          <h3 data-i18n="side.measure">Измерения</h3>
+          <ul class="measures" id="measures"></ul>
+          <p class="hint" id="measureEmpty" data-i18n="measure.empty">Выберите линейку (L) или угол (A) и отметьте точки на срезе.</p>
+        </section>
+
+        <section class="group">
+          <h3 data-i18n="side.info">О снимке</h3>
+          <dl class="meta" id="meta"></dl>
+          <label class="toggle"><input type="checkbox" id="optHideName" checked /><span data-i18n="opt.hideName">Скрывать имя пациента</span></label>
+          <ul class="warnings" id="warnings"></ul>
+        </section>
+      </div>
+
+      <div class="tab-panel guide" data-panel="guide" hidden>
+        <section class="group tour-again">
+          <p data-i18n="tour.againText">Короткая экскурсия по программе: шесть шагов, меньше минуты.</p>
+          <button type="button" class="btn btn-ghost btn-sm" id="tourAgain" data-i18n="tour.again">Показать подсказки снова</button>
+        </section>
+        <section class="group" data-i18n-html="guide.body"></section>
+      </div>
+    </aside>
+
+    <footer class="status" id="status">
+      <span id="probe"></span>
+      <span id="wlInfo"></span>
+      <span class="grow"></span>
+      <span class="disclaimer" data-i18n="disclaimer.short">Не медицинское изделие. Не для диагностики.</span>
+    </footer>
+  </div>
+
+  <!-- Отчёт для врача -->
+  <div class="report-overlay" id="reportOverlay" hidden>
+    <div class="report-bar">
+      <label class="toggle"><input type="checkbox" id="repName" /><span data-i18n="report.includeName">Указать имя пациента</span></label>
+      <span class="grow"></span>
+      <button type="button" class="btn btn-ghost" id="repClose" data-i18n="report.close">Закрыть</button>
+      <button type="button" class="btn btn-primary" id="repPrint" data-i18n="report.print">Печать или PDF</button>
+    </div>
+    <article class="report" id="report"></article>
+  </div>
+
+  <!-- Горячие клавиши -->
+  <dialog class="help" id="helpDialog">
+    <h2 data-i18n="help.title">Управление</h2>
+    <div data-i18n-html="help.body"></div>
+    <form method="dialog"><button class="btn btn-primary" data-i18n="help.ok">Понятно</button></form>
+  </dialog>
+
+  <dialog class="help cmp-dialog" id="compareDialog">
+    <h2 data-i18n="cmp.title">Сравнить с другим снимком</h2>
+    <p data-i18n="cmp.lead">Откройте второй снимок, например сделанный до лечения. Он встанет рядом, и оба будут поворачиваться вместе.</p>
+    <div class="start-actions">
+      <label class="btn btn-primary">
+        <input type="file" id="cmpFolder" webkitdirectory multiple hidden />
+        <span data-i18n="start.pickFolder">Выбрать папку</span>
+      </label>
+      <label class="btn btn-ghost">
+        <input type="file" id="cmpFiles" multiple hidden />
+        <span data-i18n="start.pickFiles">Выбрать файлы</span>
+      </label>
+      <button type="button" class="btn btn-link" id="cmpDemo" hidden></button>
+    </div>
+    <p class="hint" data-i18n="cmp.note">Снимки не совмещаются автоматически: у них общий поворот и приближение, но положение головы в аппарате могло отличаться.</p>
+    <p class="cmp-progress" id="cmpProgress" role="status"></p>
+    <form method="dialog"><button class="btn btn-ghost" data-i18n="cmp.cancel">Отмена</button></form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="tunduk" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="2.4" />
+      <path d="M13.6 3.6c3.3 10.4 3.3 22.4 0 32.8M20 3v34M26.4 3.6c-3.3 10.4-3.3 22.4 0 32.8" fill="none" stroke="currentColor" stroke-width="2" />
+      <path d="M3.6 13.6c10.4 3.3 22.4 3.3 32.8 0M3 20h34M3.6 26.4c10.4-3.3 22.4-3.3 32.8 0" fill="none" stroke="currentColor" stroke-width="2" />
+    </symbol>
+  </svg>
+  <script type="module" src="/src/viewer/main.ts"></script>
+</body>
+</html>

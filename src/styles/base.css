@@ -1,0 +1,65 @@
+/* Тиш — общие токены и компоненты */
+:root {
+  --font-display: 'Unbounded Variable', 'Unbounded', system-ui, sans-serif;
+  --font-text: 'Golos Text Variable', 'Golos Text', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Флаг и тюндюк */
+  --red: #d7262f;
+  --red-deep: #b51d26;
+  --sun: #f2b705;
+  --sun-deep: #d99f00;
+
+  /* Цвета плоскостей (как на флаге + зелёный для третьей оси) */
+  --axial: #e2343f;
+  --coronal: #3fbf7f;
+  --sagittal: #f2b705;
+  --measure: #7fd8e8;
+
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-l: 18px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--font-text); font-feature-settings: 'tnum' 0; }
+img, svg, canvas { display: block; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5em;
+  height: 38px; padding: 0 16px; border-radius: var(--radius-s);
+  border: 1px solid transparent; background: none;
+  font-weight: 560; font-size: 14px; letter-spacing: .005em; white-space: nowrap;
+  text-decoration: none; transition: background-color .15s, border-color .15s, color .15s;
+}
+.btn-lg { height: 48px; padding: 0 22px; font-size: 15.5px; }
+.btn-sm { height: 30px; padding: 0 10px; font-size: 13px; }
+.btn-link { padding-inline: 6px; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+.lang-switch { display: inline-flex; border-radius: var(--radius-s); padding: 2px; gap: 2px; }
+.lang-switch button {
+  border: 0; background: none; height: 28px; min-width: 40px; padding: 0 8px; border-radius: 4px;
+  font-size: 13px; font-weight: 560;
+}
+
+kbd {
+  font-family: var(--font-text); font-size: .82em; font-weight: 600;
+  padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .75;
+}
+
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-right: 6px; }
+.dot-axial { background: var(--axial); }
+.dot-coronal { background: var(--coronal); }
+.dot-sagittal { background: var(--sagittal); }
+.dot-3d { background: #e9e1cf; }
+.dot-pano { background: var(--measure); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

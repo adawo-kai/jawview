@@ -1,0 +1,81 @@
+// Отчёт для врача: печатается или сохраняется в PDF средствами браузера.
+import type { Viewer } from './core';
+import { t, lang } from '../shared/i18n';
+import type { Clinic } from '../shared/clinic';
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const fmtDate = (d?: string) => (d && d.length === 8 ? `${d.slice(6, 8)}.${d.slice(4, 6)}.${d.slice(0, 4)}` : d ?? '—');
+
+export function buildReport(
+  v: Viewer,
+  shots: { axial: string; coronal: string; sagittal: string; d3: string | null; pano: string | null },
+  includeName: boolean,
+  clinic: Clinic | null = null,
+): string {
+  const vol = v.vol!;
+  const m = vol.meta;
+  const today = new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'ru-RU');
+  // отметка «этот зуб такой-то» без статуса и текста врачу не нужна
+  const notes = [...v.notes.values()].filter((n) => !(n.status === 'note' && !n.text.trim())).sort((a, b) => a.fdi - b.fdi);
+  const questions = notes.filter((n) => n.status === 'question' || n.status === 'pain');
+  const others = notes.filter((n) => !(n.status === 'question' || n.status === 'pain'));
+
+  const measures = v.measurements.map((mm, i) => {
+    let val: string;
+    if (mm.type === 'ruler') val = `${Math.hypot(mm.pts[1][0] - mm.pts[0][0], mm.pts[1][1] - mm.pts[0][1]).toFixed(1)} ${t('mm')}`;
+    else {
+      const a = Math.atan2(mm.pts[0][1] - mm.pts[1][1], mm.pts[0][0] - mm.pts[1][0]);
+      const b = Math.atan2(mm.pts[2][1] - mm.pts[1][1], mm.pts[2][0] - mm.pts[1][0]);
+      let d = Math.abs(((a - b) * 180) / Math.PI);
+      if (d > 180) d = 360 - d;
+      val = `${d.toFixed(1)}°`;
+    }
+    return `<tr><td>${i + 1}</td><td>${t(mm.type === 'ruler' ? 'tool.ruler' : 'tool.angle')}</td><td>${t(`plane.${mm.plane}`)}, ${t('slice')} ${mm.slice + 1}</td><td class="num">${val}</td></tr>`;
+  }).join('');
+
+  const noteRow = (n: (typeof notes)[number]) =>
+    `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p>${esc(n.text || '—')}</p></li>`;
+
+  const UP = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
+  const LO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+  const cell = (f: number) => { const n = notes.find((x) => x.fdi === f); return `<span class="rc ${n ? `has st-${n.status}` : ''}">${f}</span>`; };
+
+  return `
+  <header class="r-head">
+    <div class="r-brand"><svg viewBox="0 0 40 40"><use href="#tunduk"/></svg><span>${t('brand')}</span></div>
+    ${clinic ? `<div class="r-clinic">${clinic.logo ? `<img src="${clinic.logo}" alt=""/>` : ''}<div><b>${esc(clinic.name)}</b>${clinic.contact ? `<span>${esc(clinic.contact)}</span>` : ''}</div></div>` : ''}
+    <div class="r-title">
+      <h1>${t('report.title')}</h1>
+      <p>${t('report.made')} ${today}</p>
+    </div>
+  </header>
+  <section class="r-meta">
+    <dl>
+      ${m.synthetic ? `<dt>${t('meta.source')}</dt><dd>${t('demo.source')}</dd>` : ''}${m.sample ? `<dt>${t('meta.source')}</dt><dd>STS-3D-Tooth (Wang et al., Scientific Data, 2025), CC BY 4.0</dd>` : ''}
+      ${!m.synthetic && !m.sample ? `<dt>${t('meta.patient')}</dt><dd>${includeName && m.patientName ? esc(m.patientName) : '____________________'}</dd>` : ''}
+      ${!m.synthetic && !m.sample && includeName && m.birthDate ? `<dt>${t('meta.birth')}</dt><dd>${fmtDate(m.birthDate)}</dd>` : ''}
+      ${!m.synthetic && !m.sample ? `<dt>${t('meta.date')}</dt><dd>${fmtDate(m.studyDate)}</dd>` : ''}
+      ${!m.synthetic && !m.sample && (m.manufacturer || m.model) ? `<dt>${t('meta.device')}</dt><dd>${esc([m.manufacturer, m.model].filter(Boolean).join(' '))}</dd>` : ''}
+      <dt>${t('meta.voxel')}</dt><dd>${vol.spacing.map((s) => s.toFixed(2)).join(' × ')} ${t('mm')}</dd>
+    </dl>
+  </section>
+  <section class="r-images">
+    <figure><img src="${shots.axial}" alt=""/><figcaption>${t('plane.axial')}</figcaption></figure>
+    <figure><img src="${shots.coronal}" alt=""/><figcaption>${t('plane.coronal')}</figcaption></figure>
+    <figure><img src="${shots.sagittal}" alt=""/><figcaption>${t('plane.sagittal')}</figcaption></figure>
+    ${shots.d3 ? `<figure class="r-3d"><img src="${shots.d3}" alt=""/><figcaption>3D</figcaption></figure>` : ''}
+    ${shots.pano ? `<figure class="r-pano"><img src="${shots.pano}" alt=""/><figcaption>${t('layout.pano')}</figcaption></figure>` : ''}
+  </section>
+  ${questions.length ? `<section class="r-block"><h2>${t('report.questions')}</h2><ul class="r-notes">${questions.map(noteRow).join('')}</ul></section>` : ''}
+  <section class="r-block">
+    <h2>${t('report.chart')}</h2>
+    <div class="r-chart"><div>${UP.map(cell).join('')}</div><div>${LO.map(cell).join('')}</div></div>
+    ${others.length ? `<ul class="r-notes">${others.map(noteRow).join('')}</ul>` : `<p class="r-empty">${t('report.noNotes')}</p>`}
+  </section>
+  ${measures ? `<section class="r-block"><h2>${t('side.measure')}</h2><table class="r-table"><tbody>${measures}</tbody></table></section>` : ''}
+  <section class="r-block r-doctor">
+    <h2>${t('report.doctor')}</h2>
+    <div class="r-lines"><span></span><span></span><span></span><span></span></div>
+  </section>
+  <footer class="r-foot">${t('report.disclaimer')}</footer>`;
+}
