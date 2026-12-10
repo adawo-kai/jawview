@@ -105,6 +105,20 @@ describe('битые ZIP и NIfTI', () => {
     const { unzip } = await import('../src/viewer/unzip');
     expect(await unzip(new File([z], 'x.zip'))).toHaveLength(0);
   });
+  it('записи с размерами ZIP64 (0xFFFFFFFF) пропускаются, остальной архив читается', async () => {
+    const z = makeZip(['a', 'b', 'c'].map((n) => ({ name: n + '.dcm', data: new Uint8Array(100).fill(7) })));
+    // у первых двух записей «размер без сжатия» — метка ZIP64: раньше каждая «весила» 4 ГБ,
+    // и на второй отвергался весь архив
+    const buf = Buffer.from(z);
+    let cd = buf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    for (let q = 0; q < 2; q++) {
+      new DataView(z.buffer).setUint32(cd + 24, 0xffffffff, true);
+      cd = buf.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), cd + 4);
+    }
+    const { unzip } = await import('../src/viewer/unzip');
+    const out = await unzip(new File([z], 'x.zip'));
+    expect(out.map((f) => f.name)).toEqual(['c.dcm']);
+  });
 });
 
 describe('найденные фаззингом', () => {
@@ -145,4 +159,15 @@ describe('JPEG-LS: найденный фаззингом вечный цикл',
     const d = await parseDicom(new Uint8Array(readFileSync(file)));
     expect(() => d.frame(0, new Int16Array(d.rows * d.cols), 0)).toThrow(DicomError);
   });
+});
+
+describe('Испорченный заголовок кадра: понятная ошибка, а не RangeError', () => {
+  // найдено фаззингом: BitsAllocated испорчен (кадр короче, чем 4 байта на пиксель) и
+  // фрагмент RLE короче своего 64-байтного заголовка
+  for (const name of ['bits-mismatch-1.dcm', 'bits-mismatch-2.dcm', 'rle-short-header-1.dcm']) {
+    it(name, async () => {
+      const d = await parseDicom(new Uint8Array(readFileSync(join(ROOT, 'codecs', 'fuzz', name))));
+      expect(() => d.frame(0, new Int16Array(d.rows * d.cols), 0)).toThrow(DicomError);
+    });
+  }
 });

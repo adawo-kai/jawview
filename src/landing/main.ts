@@ -194,7 +194,9 @@ async function start() {
   const vol = sc.vol;
   const phys: V3 = [0, 1, 2].map((i) => vol.dims[i] * vol.spacing[i]) as V3;
   const renderer = new VolumeRenderer(canvas);
-  const ok = renderer.ok;
+  let ok = renderer.ok;
+  // шейдер собирается в фоне: если он не собрался, узнаём позже — тогда как без WebGL2
+  renderer.onFail = () => { ok = false; canvas.hidden = true; };
   const mobile = matchMedia('(max-width: 1020px)').matches;
   if (ok) {
     await renderer.setVolume(vol, mobile ? 'lite' : 'normal');

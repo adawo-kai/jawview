@@ -52,6 +52,9 @@ export async function unzip(zip: File, skip: (name: string) => boolean = () => f
     const base = name.split('/').pop() ?? name;
     if (!base || name.endsWith('/') || flags & 1 || /^__MACOSX\//.test(name) || base.startsWith('._') || skip(base)) continue;
     if (method !== 0 && method !== 8) continue;
+    // размер 0xFFFFFFFF — настоящий лежит в расширении ZIP64, которого мы не читаем: только эту
+    // запись и пропускаем (иначе она «весила» бы 4 ГБ, и отвергался бы весь архив)
+    if (csize === 0xffffffff || usize === 0xffffffff || local === 0xffffffff) continue;
     total += method === 0 ? csize : usize;
     if (total > UNZIP_LIMIT) throw new Error('zip: archive is too large');
     const lh = new DataView(await zip.slice(local, local + 30).arrayBuffer());

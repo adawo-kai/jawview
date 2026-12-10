@@ -92,7 +92,15 @@ v.on('volume', updateSliceNums);
 // 3D
 const canvas3d = document.querySelector<HTMLCanvasElement>('[data-view="3d"] canvas')!;
 const renderer = new VolumeRenderer(canvas3d);
-if (!renderer.ok) $('noGl').hidden = false;
+if (!renderer.ok) { $('noGl').hidden = false; document.body.classList.add('no-gl'); }
+// шейдер собирается в фоне, и о неудаче мы узнаём позже — прячем всё, что требует 3D
+renderer.onFail = () => {
+  $('noGl').hidden = false;
+  document.body.classList.add('no-gl');
+  for (const id of ['compareBtn', 'modeBtn', 'recordBtn']) $(id).hidden = true;
+  applyMode(); // простой вид без 3D не имеет смысла — переходим в подробный (срезы работают)
+  if (v.vol && layout === '3d') setLayout('grid');
+};
 /**
  * Поворот, приближение и касание для 3D-окна. Мышь: тянуть — повернуть, колесо — приблизить.
  * Палец: один — повернуть, два — приблизить (щипок). Управляет всегда основной камерой:
@@ -233,7 +241,7 @@ async function useVolume(vol: Volume) {
   updateStudy();
   syncWLInputs();
   show('views');
-  setLayout(layout);
+  setLayout(!renderer.ok && layout === '3d' ? 'grid' : layout); // без 3D — сразу срезы
   // шаги загрузки остаются поверх, пока собирается 3D и находятся зубы
   const over = $('loading');
   over.hidden = false;
@@ -644,7 +652,8 @@ function download(dataUrl: string, name: string) {
 }
 function screenshot() {
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  if (layout === '3d' && renderer.ok) return download(renderer.snapshot(), `tish-3d-${stamp}.png`);
+  const shot3d = layout === '3d' && renderer.ok ? renderer.snapshot() : null;
+  if (shot3d) return download(shot3d, `tish-3d-${stamp}.png`);
   download(viewOf(activePlane).snapshot(), `tish-${activePlane}-${stamp}.png`);
   toast(t('shot.saved'));
 }

@@ -489,6 +489,8 @@ export class VolumeRenderer {
   private raf = 0;
   private lastT = 0;
   onFrame?: () => void;
+  /** шейдер не собрался (узнаём уже после конструктора) — интерфейс прячет 3D */
+  onFail?: () => void;
   private _ok: boolean;
   /** WebGL2 есть и шейдер собрался (ошибку сборки узнаём не сразу: компиляция идёт в фоне) */
   get ok() { return this._ok; }
@@ -553,7 +555,7 @@ export class VolumeRenderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       const log = this.shaders.map((x) => gl.getShaderInfoLog(x)).filter(Boolean).join('\n') || gl.getProgramInfoLog(p);
       console.error('3D: шейдер не собрался', log);
-      this._ok = false;
+      if (this._ok) { this._ok = false; this.onFail?.(); }
       return false;
     }
     for (const n of ['uVol', 'uTF', 'uInvVP', 'uRes', 'uSize', 'uClipMin', 'uClipMax', 'uTexel', 'uMode', 'uStep', 'uIso', 'uMetal', 'uWin', 'uRefStep', 'uTooth', 'uBoneLo', 'uEnamel', 'uSee', 'uGlass', 'uSelC', 'uSelA', 'uSelR', 'uIsolate', 'uMask', 'uIds', 'uHasLab', 'uSelId', 'uJaw', 'uJawZ', 'uOpen', 'uHinge', 'uFade']) {
@@ -1077,12 +1079,15 @@ export class VolumeRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  snapshot(): string {
+  /** PNG текущего вида; null — 3D не работает (шейдер не собрался) */
+  snapshot(): string | null {
+    if (!this._ok || !this.ready(true)) return null;
     this.draw('full');
     return this.canvas.toDataURL('image/png');
   }
   /** Снимок с заданного вида (для отчёта): камера человека, затемнение и открытый рот не меняются */
-  snapshotView(p: V3 | null, dist: number, dir: [number, number], pitch: number): string {
+  snapshotView(p: V3 | null, dist: number, dir: [number, number], pitch: number): string | null {
+    if (!this._ok || !this.ready(true)) return null;
     const keep = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: this.target, goal: this.goal, fade: this.fade, open: this.open };
     this.yaw = Math.atan2(dir[0], -dir[1]);
     this.pitch = pitch;
@@ -1122,6 +1127,9 @@ export class VolumeRenderer {
 
   async recordTurn(o: { seconds: number; background: string; onProgress?: (p: number) => void; signal?: AbortSignal }): Promise<{ blob: Blob; ext: 'webm' | 'mp4' }> {
     if (!this.ok || !this.vol || !this.volTex) throw new Error('nothing to record');
+    // дождаться сборки шейдера заранее: иначе она попадёт в замер первого кадра (ниже), и быстрая
+    // видеокарта запишет видео в облегчённом качестве; не собрался — писать нечего
+    if (!this.ready(true)) throw new Error('nothing to record');
     if (this.preparing) throw new Error('3D is still being prepared');
     if (this.recording || this.recCtl) throw new Error('already recording');
     const cancelled = () => new DOMException('Recording cancelled', 'AbortError');

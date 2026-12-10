@@ -387,6 +387,7 @@ export class DicomFile {
     if (this.samples !== 1) throw new DicomError('unsupported-ts', 'RGB');
     let bytes: Uint8Array;
     const bpp = this.bitsAllocated / 8;
+    if (bpp !== 1 && bpp !== 2 && bpp !== 4) throw new DicomError('decode', `BitsAllocated ${this.bitsAllocated}`);
     if (el.fragments) {
       if (!this.supported) throw new DicomError('unsupported-ts', tsName(this.h.ts));
       const data = this.frameData(el.fragments, f);
@@ -404,6 +405,8 @@ export class DicomFile {
       if (start + n * bpp > this.h.buf.length) throw new DicomError('truncated');
       bytes = this.h.buf.subarray(start, start + n * bpp);
     }
+    // испорченный заголовок (BitsAllocated не совпадает с данными) — не RangeError, а понятная ошибка
+    if (bytes.length < n * bpp) throw new DicomError('decode', `${tsName(this.h.ts)}: corrupt data`);
     const { slope, intercept } = this.rescale;
     const bs = this.bitsStored;
     const signed = this.signed;
@@ -432,6 +435,8 @@ export class DicomFile {
 }
 
 function decodeRle(src: Uint8Array, n: number, bpp: number): Uint8Array {
+  // заголовок RLE — 16 чисел по 4 байта (PS3.5 G.5)
+  if (src.length < 64) throw new DicomError('decode', 'RLE: corrupt data');
   const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
   const segs = dv.getUint32(0, true);
   const out = new Uint8Array(n * bpp);
@@ -455,9 +460,20 @@ function decodeRle(src: Uint8Array, n: number, bpp: number): Uint8Array {
   return out;
 }
 
+/** Больше 2 ГБ распакованного не бывает у настоящего снимка; «бомба» в несколько мегабайт без этой
+ * границы развернулась бы в десятки гигабайт и уронила вкладку */
+const INFLATE_LIMIT = 2 * 1024 ** 3;
+
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  const ds = new DecompressionStream('deflate-raw');
-  const stream = new Blob([data as BlobPart]).stream().pipeThrough(ds);
+  let n = 0;
+  const cap = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, ctl) {
+      n += chunk.byteLength;
+      if (n > INFLATE_LIMIT) ctl.error(new DicomError('decode', 'Deflate: too large'));
+      else ctl.enqueue(chunk);
+    },
+  });
+  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(cap);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 

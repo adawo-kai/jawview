@@ -423,14 +423,16 @@ export function autoNumber(v: Volume, thr: number, zOcc: number, upper: boolean,
     }
     if (!changed) break;
   }
+  // последний проход цикла мог поделить кусок — пересчитываем места и отметки
+  number();
   // за крайними отмеченными зубами число зубов неизвестно: решаем для каждого куска «один зуб
   // или два сросшихся» так, чтобы ширины лучше всего легли на типичные (динамическое
-  // программирование). Деление без провала плотности штрафуется — делим, только когда это
+  // программирование). Деление на два стоит небольшого штрафа — делим, только когда это
   // заметно лучше объясняет весь ряд до конца дуги
   if (bound.length >= 2 && sgn && outerSplits()) number();
   function outerSplits(): boolean {
     const byPlace = [...bound].sort((x, y) => x.place - y.place);
-    const toSplit: Tooth[] = [];
+    const toSplit: { t: Tooth; side: number; own?: number }[] = [];
     for (const side of [-1, 1]) {
       const A = side < 0 ? byPlace[0] : byPlace[byPlace.length - 1];
       // кусок самого отмеченного зуба тоже может оказаться «двумя»: тогда отмеченный — внутренняя
@@ -474,10 +476,20 @@ export function autoNumber(v: Volume, thr: number, zOcc: number, upper: boolean,
         return res;
       };
       const plan = best(0, ownSplit ? A.idx : A.idx + step);
-      plan.k.forEach((k, j) => { if (k === 2) toSplit.push(seq[j] as Tooth); });
+      plan.k.forEach((k, j) => { if (k === 2) toSplit.push({ t: seq[j] as Tooth, side, own: j === 0 && ownSplit ? own.i : undefined }); });
     }
-    for (const t of toSplit) splitSlot(t, 2);
-    return toSplit.length > 0;
+    let any = false;
+    for (const { t, side, own } of toSplit) {
+      const parts = splitRange(m, t.a, t.b, 2);
+      // кусок отмеченного зуба: разрез ищется по провалу плотности и может лечь по другую сторону
+      // отметки — тогда отмеченный зуб стал бы внешней половиной, и номера дальше сдвинулись бы.
+      // Внутренняя половина (к другим отметкам) — с большими индексами при side < 0; при равенстве
+      // отметка относится к первому куску
+      if (own !== undefined) { const c = parts[0][1]; if (side < 0 ? own <= c : own > c) continue; }
+      slots.splice(slots.indexOf(t), 1, ...parts.map(([a, b]): Slot => ({ kind: 'tooth', a, b })));
+      any = true;
+    }
+    return any;
   }
   if (bound.length < 2 || !sgn) return { ...empty, found: teeth.length, anchors: bound.length };
 
