@@ -126,7 +126,7 @@ await check('запись видео вращения: идёт и отменя�
   // в smoke нет видеокарты (SwiftShader): кадр рисуется секунды, поэтому ждём только начала записи
   await page.waitForFunction(() => document.getElementById('recordBtn').getAttribute('aria-pressed') === 'true' && /\d+%/.test(document.getElementById('recordBtn').textContent), null, { timeout: 30_000 });
   await btn.click();
-  await page.waitForFunction(() => document.getElementById('recordBtn').getAttribute('aria-pressed') === 'false', null, { timeout: 30_000 });
+  await page.waitForFunction(() => document.getElementById('recordBtn').getAttribute('aria-pressed') === 'false', null, { timeout: 90_000 }); // без видеокарты кадр рисуется секунды — отмена ждёт конца кадра
   await page.waitForTimeout(500);
   if (saved) throw new Error('после отмены сохранился файл');
 });

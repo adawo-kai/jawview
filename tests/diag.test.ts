@@ -74,6 +74,34 @@ describe('diagReport', () => {
     expect(none).toContain('files: none');
   });
 
+  it('расширения не выдают куски имён: UID, фамилия, дата', async () => {
+    const files = [
+      new File([new Uint8Array(4096).fill(7)], '1.2.840.113619.2.55.3.604688119.968.1324548732.12'),
+      new File([new Uint8Array(4096).fill(7)], 'IVANOV.BAKYT'),
+      new File([new Uint8Array(4096).fill(7)], 'scan.240115'),
+      new File([new Uint8Array(4096).fill(7)], 'IM0001.dcm'),
+    ];
+    const r = await diagReport(files, undefined, ENV);
+    for (const bad of ['113619', '1324548732', 'bakyt', 'BAKYT', 'ivanov', '240115']) expect(r).not.toContain(bad);
+    expect(r).toContain('(numeric) × 2');
+    expect(r).toContain('(other) × 1');
+    expect(r).toContain('dcm × 1');
+  });
+
+  it('произвольный текст в синтаксисе передачи не попадает в отчёт', async () => {
+    const buf = Uint8Array.from(readFileSync(join(dir, readdirSync(dir).sort()[0])));
+    const s = Buffer.from(buf).toString('latin1');
+    // синтаксис передачи заменяем текстом той же длины — в отчёте он должен стать «(invalid)»
+    const at = s.indexOf('1.2.840.10008.1.2.1');
+    expect(at).toBeGreaterThan(0);
+    const fake = Uint8Array.from(buf);
+    fake.set(Buffer.from('IVANOV^BAKYT^1990^', 'latin1').subarray(0, 19), at);
+    const r = await diagReport([new File([fake], 'IM1')], new LoadError('compressed', 'IVANOV^BAKYT'), ENV);
+    expect(r).not.toContain('IVANOV');
+    expect(r).not.toContain('BAKYT');
+    expect(r).toContain('error: compressed · (invalid)');
+  });
+
   it('большая папка: читаем не больше 400 заголовков', async () => {
     const many = Array.from({ length: 1000 }, (_, i) => new File([new Uint8Array(1024).fill(7)], `IM${i}`));
     const r = await diagReport(many, undefined, ENV);

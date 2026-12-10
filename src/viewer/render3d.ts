@@ -540,9 +540,18 @@ export class VolumeRenderer {
   }
 
   /** Загрузка объёма в GPU с уменьшением под выбранное качество */
+  /** идёт подготовка 3D (setVolume): записывать видео нельзя — текстура меняется на ходу */
+  private preparing = 0;
+  get busy() { return this.preparing > 0; }
+
   async setVolume(v: Volume, quality: Quality = 'normal', onProgress?: (f: number) => void) {
     if (!this.ok) return;
     this.recCtl?.abort(); // новый снимок — запись прежнего обрывается, два снимка в одно видео не попадут
+    this.preparing++;
+    try { await this.prepareVolume(v, quality, onProgress); } finally { this.preparing--; }
+  }
+
+  private async prepareVolume(v: Volume, quality: Quality, onProgress?: (f: number) => void) {
     const gl = this.gl;
     this.vol = v;
     const maxTex = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) as number;
@@ -1086,6 +1095,7 @@ export class VolumeRenderer {
 
   async recordTurn(o: { seconds: number; background: string; onProgress?: (p: number) => void; signal?: AbortSignal }): Promise<{ blob: Blob; ext: 'webm' | 'mp4' }> {
     if (!this.ok || !this.vol || !this.volTex) throw new Error('nothing to record');
+    if (this.preparing) throw new Error('3D is still being prepared');
     if (this.recording || this.recCtl) throw new Error('already recording');
     const cancelled = () => new DOMException('Recording cancelled', 'AbortError');
     if (o.signal?.aborted) throw cancelled();
@@ -1151,7 +1161,7 @@ export class VolumeRenderer {
       } finally {
         this.forced = null;
         this.recording = false;
-        if (this.vol === vol) this.yaw = keep.yaw;
+        this.yaw = keep.yaw; // угол камеры от снимка не зависит — возвращаем всегда
         this.autoRotate = keep.auto;
         this.lastT = 0;
         this.invalidate();

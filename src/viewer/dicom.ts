@@ -30,6 +30,12 @@ const TS_NAMES: Record<string, string> = {
 };
 import { CODEC_SUPPORTED, decodeFrame, frameStartMarker, prepareCodec } from './codecs';
 export const tsName = (uid: string) => TS_NAMES[uid] ?? uid;
+/** Синтаксис передачи для технического отчёта: известное имя, UID из цифр и точек или «(invalid)» — никакого произвольного текста */
+export function tsSafe(s: string): string {
+  if (Object.hasOwn(TS_NAMES, s)) return `${s} ${TS_NAMES[s]}`;
+  if (Object.values(TS_NAMES).includes(s)) return s;
+  return /^[0-9.]{1,64}$/.test(s) ? s : '(invalid)';
+}
 const SUPPORTED_TS = new Set<string>([TS.implicitLE, TS.explicitLE, TS.deflated, TS.rle, ...CODEC_SUPPORTED]);
 
 const UNDEF = 0xffffffff;

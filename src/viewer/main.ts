@@ -191,6 +191,8 @@ async function openFiles(files: File[]) {
   progress('scan', 0, files.length);
   try {
     const vol = await openAny(files, progress);
+    lastFiles = []; // открылся — сведения для отчёта об ошибке больше не нужны
+    diagFor = null;
     phantom = null;
     await useVolume(vol);
   } catch (e) {
@@ -473,6 +475,7 @@ $('diagCopy').onclick = async () => {
     const sel = getSelection();
     sel?.removeAllRanges();
     sel?.addRange(r);
+    toast(t('diag.selected'));
   }
 };
 $('diagSave').onclick = async () => {
@@ -806,7 +809,7 @@ function recLabel(p: number | null) {
 }
 recBtn.onclick = async () => {
   if (recAbort) { recAbort.abort(); return; }
-  if (!v.vol) return;
+  if (!v.vol || renderer.busy) return; // 3D ещё готовится — записывать нечего
   const wasRotating = renderer.autoRotate;
   setRotate(false);
   recAbort = new AbortController();

@@ -3,7 +3,7 @@
 // Никогда не попадают: имя, ID и дата рождения пациента, даты исследования, название клиники,
 // имена файлов и папок, UID исследований и серий. Отчёт никуда не отправляется — человек сам
 // копирует или скачивает его и решает, кому показать.
-import { DicomError, parseDicom, TAG, tsName } from './dicom';
+import { DicomError, parseDicom, TAG, tsSafe } from './dicom';
 import { filterCandidates, LoadError } from './loader';
 
 export interface DiagEnv {
@@ -16,6 +16,7 @@ export interface DiagEnv {
 
 /** Сколько файлов читаем (только заголовки): на больших дисках — равномерная выборка */
 const MAX_CHECK = 400;
+const INSTITUTION = 0x00080080, STATION = 0x00081010;
 const HEAD = 262_144;
 
 type Hist = Map<string, number>;
@@ -29,14 +30,26 @@ function fmt(h: Hist, max = 8): string {
 /** Строка из заголовка (производитель, модель): без управляющих символов и не длиннее 40 */
 const clean = (s: string | undefined) => (s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-const extOf = (name: string) => /\.([a-z0-9]{1,6})$/i.exec(name)?.[1].toLowerCase() ?? '(none)';
+/**
+ * Расширение — только из известного списка. Иначе в отчёт попали бы куски имён: на дисках
+ * файлы бывают названы UID (1.2.840….12), фамилией (IVANOV.BAKYT) или датой (scan.240115)
+ */
+const KNOWN_EXT = new Set(['dcm', 'dicom', 'dic', 'ima', 'img', 'raw', 'nii', 'gz', 'zip', 'rar', '7z', 'exe', 'dll', 'ini', 'inf', 'txt', 'htm', 'html', 'css', 'js', 'json', 'xml', 'pdf', 'jpg', 'jpeg', 'png', 'gif', 'bmp', 'ico', 'msi', 'cab', 'bat', 'cmd', 'chm', 'hlp', 'sys', 'ocx', 'lnk', 'cfg', 'log', 'dat', 'mp4', 'avi', 'ttf', 'otf', 'bin', 'pak', 'config', 'manifest', 'tif', 'tiff', 'jp2', 'j2k', 'stl', 'obj', 'ply']);
+function extOf(name: string): string {
+  const m = /\.([^./\\]{1,12})$/.exec(name);
+  if (!m) return '(none)';
+  const e = m[1].toLowerCase();
+  if (KNOWN_EXT.has(e)) return e;
+  return /^\d+$/.test(e) ? '(numeric)' : '(other)';
+}
 
 function errorLine(e: unknown): string {
   if (e instanceof LoadError) {
-    return [e.code, e.detail && (e.code === 'memory' ? `${e.detail} voxels` : e.detail), e.skipped ? `skipped ${e.skipped}` : '']
-      .filter(Boolean).join(' · ');
+    // detail бывает только числом вокселей или названием формата сжатия — и то проверяем
+    const detail = !e.detail ? '' : e.code === 'memory' ? (/^\d+$/.test(e.detail) ? `${e.detail} voxels` : '') : e.code === 'compressed' ? tsSafe(e.detail) : '';
+    return [e.code, detail, e.skipped ? `skipped ${e.skipped}` : ''].filter(Boolean).join(' · ');
   }
-  if (e instanceof DicomError) return `dicom ${e.code}${e.detail ? ' · ' + e.detail : ''}`;
+  if (e instanceof DicomError) return `dicom ${e.code}`; // detail может содержать текст из файла — не выводим
   if (e instanceof Error) return `${e.name}: ${e.message}`.slice(0, 160);
   return e === undefined ? '—' : String(e).slice(0, 160);
 }
@@ -84,9 +97,13 @@ export async function diagReport(files: File[], error: unknown, env: DiagEnv): P
       let d = await parseDicom(head, true);
       if (!d.hasPixels && f.size > head.length && f.size < 16 * 1048576) d = await parseDicom(new Uint8Array(await f.arrayBuffer()), true);
       add(kind, d.hasPixels ? 'DICOM image' : 'DICOM without image');
-      add(ts, `${d.ts || '(none)'} ${tsName(d.ts) !== d.ts ? tsName(d.ts) : ''}`.trim() + (d.supported ? '' : ' [not supported]'));
-      add(mod, clean(d.str(TAG.Modality)) || '(none)');
-      const device = [clean(d.str(TAG.Manufacturer)), clean(d.str(TAG.Model))].filter(Boolean).join(' / ');
+      add(ts, (d.ts ? tsSafe(d.ts) : '(none)') + (d.supported ? '' : ' [not supported]'));
+      const modality = clean(d.str(TAG.Modality));
+      add(mod, /^[A-Z0-9]{1,8}$/.test(modality) ? modality : modality ? '(other)' : '(none)');
+      // производитель и модель — свободный текст; некоторые программы пишут туда название клиники
+      let device = [clean(d.str(TAG.Manufacturer)), clean(d.str(TAG.Model))].filter(Boolean).join(' / ');
+      const place = [d.str(INSTITUTION), d.str(STATION)].map((x) => clean(x).toLowerCase()).filter((x) => x.length >= 3);
+      if (device && place.some((x) => device.toLowerCase().includes(x) || x.includes(device.toLowerCase()))) device = '(hidden)';
       add(dev, device || '(none)');
       if (d.hasPixels) {
         add(size, `${d.cols}×${d.rows}`);

@@ -341,13 +341,21 @@ export class SliceView {
     let drag: { kind: 'tool' | 'wl' | 'pan' | 'cursor'; x: number; y: number; wl0?: { center: number; width: number } } | null = null;
 
     // Пальцы: один — как мышь (выбранный инструмент), два — щипок приближает, движение сдвигает.
-    // Если второй палец пришёл сразу после первого, действие первого (точка дуги, угла) отменяется.
+    // Если второй палец пришёл вскоре после первого, действие первого (перекрестие, контраст,
+    // точка дуги или угла) отменяется: человек хотел приблизить, а не поставить точку.
     const touches = new Map<number, { x: number; y: number }>();
-    let pinch: { d0: number; zoom0: number; anchor: Pt } | null = null;
+    let pinch: { ids: [number, number]; d0: number; zoom0: number; anchor: Pt } | null = null;
     let undo: { fn: () => void; t: number } | null = null;
-    const mid = () => {
-      const a = [...touches.values()].slice(0, 2);
+    const touchUndo = (e: PointerEvent, fn: () => void) => { if (e.pointerType === 'touch') undo = { t: performance.now(), fn }; };
+    const mid = (ids: number[]) => {
+      const a = ids.map((id) => touches.get(id)!);
       return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) };
+    };
+    /** начать (или продолжить с другой парой пальцев) щипок: приближение считается от текущего состояния */
+    const startPinch = () => {
+      const ids = [...touches.keys()].slice(0, 2) as [number, number];
+      const m = mid(ids);
+      pinch = { ids, d0: Math.max(1, m.d), zoom0: this.zoom, anchor: this.toPlane(m.x, m.y) };
     };
 
     c.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -357,16 +365,17 @@ export class SliceView {
       const r = c.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       if (e.pointerType === 'touch') {
+        // первый палец нового касания: всё, что могло «застрять» от прошлого жеста, сбрасываем
+        if (e.isPrimary) { touches.clear(); pinch = null; }
         touches.set(e.pointerId, { x, y });
         if (touches.size >= 2) {
           if (touches.size === 2) {
-            if (undo && performance.now() - undo.t < 400) undo.fn();
+            if (undo && performance.now() - undo.t < 500) undo.fn();
             undo = null;
             drag = null;
             this.dragArch = -1;
             if (this.draft?.type === 'ruler') this.draft = null;
-            const m = mid();
-            pinch = { d0: Math.max(1, m.d), zoom0: this.zoom, anchor: this.toPlane(m.x, m.y) };
+            startPinch();
             this.request();
           }
           return;
@@ -376,7 +385,9 @@ export class SliceView {
       const p = this.toPlane(x, y);
       const tool = this.v.tool;
       if (e.button === 2 || (e.button === 0 && tool === 'wl')) {
-        drag = { kind: 'wl', x, y, wl0: { ...this.v.wl } };
+        const wl0 = { ...this.v.wl };
+        drag = { kind: 'wl', x, y, wl0 };
+        touchUndo(e, () => this.v.setWL(wl0));
         return;
       }
       if (e.button === 1 || (e.button === 0 && (tool === 'pan' || e.shiftKey))) {
@@ -393,9 +404,9 @@ export class SliceView {
         if (!this.draft || this.draft.type !== 'angle') this.draft = { type: 'angle', pts: [] };
         this.draft.pts.push(p);
         if (this.draft.pts.length === 3) this.commit();
-        else if (e.pointerType === 'touch') {
+        else {
           const d = this.draft;
-          undo = { t: performance.now(), fn: () => { if (this.draft === d) { d.pts.pop(); if (!d.pts.length) this.draft = null; } } };
+          touchUndo(e, () => { if (this.draft === d) { d.pts.pop(); if (!d.pts.length) this.draft = null; } });
         }
         this.request();
         return;
@@ -406,15 +417,21 @@ export class SliceView {
           const [sx, sy] = this.toScreen(q);
           return Math.hypot(sx - x, sy - y) < near;
         });
-        if (hit >= 0) { this.dragArch = hit; drag = { kind: 'tool', x, y }; return; }
+        if (hit >= 0) {
+          this.dragArch = hit;
+          drag = { kind: 'tool', x, y };
+          const was = this.v.arch[hit];
+          touchUndo(e, () => { if (this.v.arch[hit]) { this.v.arch[hit] = was; this.v.emit('arch'); } });
+          return;
+        }
         this.insertArchPoint(p);
         this.dragArch = -1;
-        if (e.pointerType === 'touch') {
-          undo = { t: performance.now(), fn: () => { const i = this.v.arch.indexOf(p); if (i >= 0) { this.v.arch.splice(i, 1); this.v.emit('arch'); } } };
-        }
+        touchUndo(e, () => { const i = this.v.arch.indexOf(p); if (i >= 0) { this.v.arch.splice(i, 1); this.v.emit('arch'); } });
         return;
       }
       drag = { kind: 'cursor', x, y };
+      const cur0 = [...this.v.cursor] as [number, number, number];
+      touchUndo(e, () => this.v.setCursor(cur0));
       this.v.setCursor(this.toWorld(p));
     });
     c.addEventListener('pointermove', (e) => {
@@ -424,8 +441,8 @@ export class SliceView {
       if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
         touches.set(e.pointerId, { x, y });
         if (pinch) {
-          if (touches.size < 2) return;
-          const m = mid();
+          if (!pinch.ids.every((id) => touches.has(id))) return;
+          const m = mid(pinch.ids);
           this.zoom = Math.max(0.5, Math.min(16, (pinch.zoom0 * m.d) / pinch.d0));
           const after = this.toScreen(pinch.anchor); // точка между пальцами остаётся под пальцами
           this.panX += m.x - after[0];
@@ -466,7 +483,13 @@ export class SliceView {
     const end = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
         touches.delete(e.pointerId);
-        if (pinch) { if (!touches.size) pinch = null; drag = null; return; } // после щипка оставшийся палец ничего не рисует
+        if (pinch) {
+          // после щипка оставшийся палец ничего не рисует; было три пальца — продолжаем с новой парой
+          if (!touches.size) pinch = null;
+          else if (pinch.ids.includes(e.pointerId) && touches.size >= 2) startPinch();
+          drag = null;
+          return;
+        }
       }
       if (drag?.kind === 'tool' && this.v.tool === 'ruler' && this.draft) {
         const r = c.getBoundingClientRect();
@@ -480,6 +503,12 @@ export class SliceView {
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
+    // окно спрятали посреди касания — pointerup не придёт, палец не должен «застрять» в списке
+    c.addEventListener('lostpointercapture', (e) => {
+      if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return;
+      touches.delete(e.pointerId);
+      if (!touches.size) { pinch = null; drag = null; this.dragArch = -1; }
+    });
     c.addEventListener('pointerleave', () => { this.v.probe = null; this.v.emit('probe'); });
     c.addEventListener('dblclick', (e) => {
       if (this.v.tool === 'arch' && this.plane === 'axial') {
