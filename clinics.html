@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Jawview для клиник: положите на флешку пациента один файл рядом со снимком — и пациент откроет свой 3D-снимок на любом компьютере, без установки и без интернета." />
-  <meta name="theme-color" content="#e7eef1" />
+  <meta name="theme-color" content="#071014" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Jawview" />
   <meta property="og:locale" content="ru_RU" />
@@ -21,10 +21,10 @@
   <title data-i18n-doc-title="c.docTitle">Jawview для клиник — снимок, который пациент откроет сам</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%20width%3D%2232%22%20height%3D%2232%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227.2%22%20fill%3D%22%2310212a%22%2F%3E%3Cg%20transform%3D%22translate(3.85%209.87)%20scale(0.05375)%22%3E%3Cpath%20d%3D%22M2%200H77L133%20156L191%200H226V88L164%20228H88Z%22%20fill%3D%22%23eef3f5%22%2F%3E%3Cpath%20d%3D%22M226%200H263L320%20156L376%200H450L363%20228H287L226%2088Z%22%20fill%3D%22%23f2b705%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" />
 </head>
-<body class="landing clinics-page">
+<body class="home clinics-page">
   <a class="skip" href="#main">↓</a>
-  <header class="site-head">
-    <div class="wrap head-row">
+  <header class="hd" id="hd">
+    <div class="hd-row">
       <a class="logo" href="./index.html">
         <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
       </a>
@@ -33,7 +33,7 @@
         <a href="#make" data-i18n="c.nav.make">Файл для клиники</a>
         <a href="#leaflet" data-i18n="c.nav.leaflet">Памятка</a>
       </nav>
-      <div class="head-actions">
+      <div class="hd-actions">
         <div data-lang-switch></div>
         <a class="btn btn-sun" href="#make" data-i18n="c.cta">Подготовить файл</a>
       </div>
@@ -41,19 +41,20 @@
   </header>
 
   <main id="main">
-    <section class="c-hero">
+    <section class="c-hero" data-theme="dark">
+      <div class="c-glow" aria-hidden="true"></div>
       <div class="wrap c-hero-grid">
-        <div>
+        <div class="c-hero-text">
           <h1 data-i18n="c.title">Пациент откроет свой снимок сам — без вашей программы</h1>
-          <p class="hero-lead" data-i18n="c.lead">Запишите на флешку рядом со снимком один файл Jawview. Он откроется на любом компьютере в обычном браузере: без установки, без интернета, на кыргызском, русском или английском.</p>
-          <div class="hero-actions">
+          <p class="c-lead" data-i18n="c.lead">Запишите на флешку рядом со снимком один файл Jawview. Он откроется на любом компьютере в обычном браузере: без установки, без интернета, на кыргызском, русском или английском.</p>
+          <div class="actions">
             <a class="btn btn-sun btn-lg" href="#make" data-i18n="c.cta">Подготовить файл</a>
-            <a class="btn btn-ink btn-lg" href="./viewer.html?demo=2" data-i18n="c.seeDemo">Как это видит пациент</a>
+            <a class="btn btn-glass btn-lg" href="./viewer.html?demo=2" data-i18n="c.seeDemo">Как это видит пациент</a>
           </div>
         </div>
         <div class="usb" aria-hidden="true">
           <div class="usb-body"><span class="usb-cap"></span><span class="usb-name" id="usbName">USB</span></div>
-          <ul class="disc-files usb-files">
+          <ul class="usb-files">
             <li><span class="fi fi-dir"></span>DICOM/</li>
             <li><span class="fi"></span>DICOMDIR</li>
             <li class="strike"><span class="fi"></span>Viewer.exe</li>
@@ -63,7 +64,7 @@
       </div>
     </section>
 
-    <section class="c-why">
+    <section class="c-why" data-theme="light">
       <div class="wrap c-why-grid">
         <div>
           <h2 data-i18n="c.why1.t">Программа с диска часто не запускается</h2>
@@ -80,21 +81,24 @@
       </div>
     </section>
 
-    <section class="c-how" id="how">
+    <section class="how c-how" id="how" data-theme="light">
       <div class="wrap">
-        <h2 class="section-title" data-i18n="c.how.title">Как это работает</h2>
-        <ol class="c-steps">
-          <li><b data-i18n="c.how.s1t">Подготовьте файл один раз</b><span data-i18n="c.how.s1">Впишите ниже название клиники и скачайте файл. Он подходит для всех пациентов.</span></li>
-          <li><b data-i18n="c.how.s2t">Запишите его рядом со снимком</b><span data-i18n="c.how.s2">Копируйте файл на каждую флешку или диск в ту же папку, где лежит снимок. Свою программу можно оставить.</span></li>
-          <li><b data-i18n="c.how.s3t">Пациент открывает файл</b><span data-i18n="c.how.s3">Двойной щелчок, затем «Выбрать папку» — и снимок открыт. Подсказка об этом есть в самом файле и в памятке.</span></li>
-        </ol>
+        <h2 class="title" data-i18n="c.how.title">Как это работает</h2>
+        <div class="steps-wrap">
+          <div class="steps-line" aria-hidden="true"><i></i></div>
+          <ol class="steps">
+            <li class="lit"><span class="step-n">1</span><h3 data-i18n="c.how.s1t">Подготовьте файл один раз</h3><p data-i18n="c.how.s1">Впишите ниже название клиники и скачайте файл. Он подходит для всех пациентов.</p></li>
+            <li class="lit"><span class="step-n">2</span><h3 data-i18n="c.how.s2t">Запишите его рядом со снимком</h3><p data-i18n="c.how.s2">Копируйте файл на каждую флешку или диск в ту же папку, где лежит снимок. Свою программу можно оставить.</p></li>
+            <li class="lit"><span class="step-n">3</span><h3 data-i18n="c.how.s3t">Пациент открывает файл</h3><p data-i18n="c.how.s3">Двойной щелчок, затем «Выбрать папку» — и снимок открыт. Подсказка об этом есть в самом файле и в памятке.</p></li>
+          </ol>
+        </div>
       </div>
     </section>
 
-    <section class="c-make" id="make">
+    <section class="c-make" id="make" data-theme="light">
       <div class="wrap c-make-grid">
         <form class="c-form" id="clinicForm" autocomplete="off">
-          <h2 class="section-title" data-i18n="c.make.title">Файл с названием вашей клиники</h2>
+          <h2 class="title" data-i18n="c.make.title">Файл с названием вашей клиники</h2>
           <label class="c-field">
             <span data-i18n="c.f.name">Название клиники</span>
             <input type="text" id="fName" maxlength="60" required data-i18n-ph="c.f.namePh" />
@@ -106,7 +110,7 @@
           <div class="c-field">
             <span><span data-i18n="c.f.logo">Логотип</span> <small data-i18n="c.f.logoHint">PNG, JPG или SVG до 150 КБ, необязательно</small></span>
             <div class="c-logo-row">
-              <label class="btn btn-ink">
+              <label class="btn btn-line">
                 <input type="file" id="fLogo" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
                 <span data-i18n="c.f.logoPick">Выбрать файл</span>
               </label>
@@ -139,15 +143,15 @@
       </div>
     </section>
 
-    <section class="c-leaflet" id="leaflet">
+    <section class="c-leaflet" id="leaflet" data-theme="dark">
       <div class="wrap c-leaflet-grid">
-        <div>
-          <h2 class="section-title" data-i18n="c.leaf.title">Памятка в конверт к флешке</h2>
+        <div class="c-leaflet-text">
+          <h2 class="title" data-i18n="c.leaf.title">Памятка в конверт к флешке</h2>
           <p data-i18n="c.leaf.p">Распечатайте и вложите вместе с флешкой: три шага, чтобы открыть снимок. Язык памятки — тот, что выбран на сайте.</p>
-          <button type="button" class="btn btn-ink btn-lg" id="printLeaflet" data-i18n="c.leaf.print">Распечатать памятку</button>
+          <button type="button" class="btn btn-sun btn-lg" id="printLeaflet" data-i18n="c.leaf.print">Распечатать памятку</button>
         </div>
         <article class="leaflet" id="leafletCard">
-          <header><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#wv" /></svg><b id="leafClinic" data-i18n="c.leaf.h">Ваш 3D-снимок зубов</b></header>
+          <header><svg viewBox="0 0 452 228" aria-hidden="true"><use href="#wv" /></svg><b id="leafClinic" data-i18n="c.leaf.h">Ваш 3D-снимок зубов</b></header>
           <ol>
             <li data-i18n="c.leaf.s1">Вставьте флешку в компьютер и откройте её.</li>
             <li data-i18n="c.leaf.s2">Дважды щёлкните по файлу «Открыть снимок — Jawview». Он откроется в браузере, интернет не нужен.</li>
@@ -160,17 +164,18 @@
     </section>
   </main>
 
-  <footer class="site-foot">
-    <div class="wrap foot-grid">
-      <a class="logo" href="./index.html">
-        <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
-      </a>
-      <p class="foot-disc" data-i18n="l.foot.disclaimer"></p>
-      <div class="foot-meta">
-        <span data-i18n="l.foot.made"></span>
-        <span class="foot-ky" data-i18n="l.foot.ky"></span>
+  <footer class="ft c-ft" data-theme="dark">
+    <div class="wrap">
+      <div class="ft-grid">
+        <p class="ft-disc" data-i18n="l.foot.disclaimer"></p>
+        <p class="ft-disc"><a class="ft-link" href="./index.html" data-i18n="l.cta.open">Открыть снимок</a></p>
+        <div class="ft-meta">
+          <span data-i18n="l.foot.made"></span>
+          <span data-i18n="l.foot.ky"></span>
+          <div data-lang-switch></div>
+        </div>
       </div>
-      <div data-lang-switch></div>
+      <div class="ft-mark" aria-hidden="true"><span class="wordmark"><span>Ja<b>w</b>iew</span></span></div>
     </div>
   </footer>
 

@@ -67,7 +67,21 @@ await check('лендинг на телефоне (390 px)', async (page) => {
   await noOverflow(page);
 });
 
-await check('страница для клиник', async (page) => {
+await check('страница для клиник: файл с названием клиники скачивается', async (page) => {
+  await page.goto(`${BASE}/clinics.html`);
+  await page.waitForTimeout(800);
+  await noOverflow(page);
+  await page.fill('#fName', 'Клиника Smoke-Тест');
+  await page.fill('#fContact', '+996 000 00 00 00');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('#fDownload')]);
+  const html = readFileSync(await dl.path(), 'utf8');
+  if (!/.html$/.test(dl.suggestedFilename())) throw new Error('имя файла: ' + dl.suggestedFilename());
+  if (!html.includes('Клиника Smoke-Тест')) throw new Error('в файле нет названия клиники');
+  if (html.length < 500_000) throw new Error('файл слишком маленький: ' + html.length);
+});
+
+await check('страница для клиник на телефоне (390 px)', async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/clinics.html`);
   await page.waitForTimeout(800);
   await noOverflow(page);

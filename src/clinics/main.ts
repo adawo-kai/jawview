@@ -3,7 +3,7 @@
 import '@fontsource-variable/golos-text';
 import '@fontsource-variable/unbounded';
 import '../styles/base.css';
-import '../styles/landing.css';
+import '../styles/home.css';
 import '../styles/clinics.css';
 import { initI18n, onLang, t } from '../shared/i18n';
 import { initPwa } from '../shared/pwa';
@@ -13,6 +13,19 @@ initI18n();
 initPwa();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// Шапка как на главной: прозрачная над тёмным первым экраном, светлая над бумагой
+const hd = $('hd');
+const sections = [...document.querySelectorAll<HTMLElement>('[data-theme]')];
+function headTheme() {
+  const y = hd.offsetHeight / 2;
+  const under = sections.find((el) => { const r = el.getBoundingClientRect(); return r.top <= y && r.bottom > y; });
+  hd.classList.toggle('light', under?.dataset.theme === 'light');
+  hd.classList.toggle('scrolled', scrollY > 10);
+}
+addEventListener('scroll', headTheme, { passive: true });
+addEventListener('resize', headTheme);
+headTheme();
 const nameIn = $<HTMLInputElement>('fName');
 const contactIn = $<HTMLInputElement>('fContact');
 const logoIn = $<HTMLInputElement>('fLogo');
