@@ -58,7 +58,9 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   // файлы программы и демо-снимки: из кэша, а если их там нет — из сети с сохранением
-  e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => put(req, res))));
+  // ignoreVary: заранее сохранённые файлы запрошены без заголовка Origin, а модульные скрипты
+  // страница просит с ним — сервер с «Vary: Origin» иначе давал бы промах и без сети пустую страницу
+  e.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit || fetch(req).then((res) => put(req, res))));
 });
 `;
 
