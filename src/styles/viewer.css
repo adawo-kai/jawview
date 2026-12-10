@@ -999,3 +999,6 @@ body.has-volume .toast.on { transform: translate(-50%, 0); }
 /* 3D недоступно (нет WebGL2 или шейдер не собрался): панель 3D и подсказка не нужны, сообщение — по центру окна */
 body.no-gl .dock3d, body.no-gl #hint3d { display: none; }
 body.no-gl .nogl { inset: 50% 16px auto; transform: translateY(-50%); text-align: center; }
+
+/* «Запись 37%»: цифры одной ширины — кнопка не дрожит, пока растут проценты */
+#recordBtn[aria-pressed='true'] span { font-variant-numeric: tabular-nums; }

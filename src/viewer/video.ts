@@ -132,7 +132,14 @@ export async function pickWebmCodec(width: number, height: number, fps: number):
   return null;
 }
 
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+/** Следующий кадр экрана — или раньше, если нажали «Стоп»: пока видеокарта занята кадрами видео,
+ * браузер может не давать кадр десятки секунд (без видеокарты — ~10 с на кадр), и отмена ждала бы его */
+const nextFrame = (signal?: AbortSignal) => new Promise<void>((r) => {
+  if (signal?.aborted) return r();
+  const done = () => { cancelAnimationFrame(id); signal?.removeEventListener('abort', done); r(); };
+  const id = requestAnimationFrame(done);
+  signal?.addEventListener('abort', done, { once: true });
+});
 
 /**
  * Нарисовать и закодировать seconds·fps кадров. paint(p) рисует кадр на canvas для доли
@@ -162,8 +169,10 @@ export async function encodeWebm(canvas: HTMLCanvasElement, paint: (p: number) =
       const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / o.fps), duration: Math.round(1e6 / o.fps) });
       try { enc.encode(frame, { keyFrame: i % (o.fps * 2) === 0 }); } finally { frame.close(); }
       o.onProgress?.((i + 1) / n);
-      await nextFrame(); // экран успевает обновиться, кнопка «Стоп» отвечает
-      while (enc.encodeQueueSize > 4 && !failed) await new Promise((r) => setTimeout(r, 4));
+      await nextFrame(o.signal); // экран успевает обновиться, кнопка «Стоп» отвечает
+      // очередь кодировщика полна — ждём; «Стоп» прерывает ожидание сразу (close() ниже выбросит
+      // очередь). Без видеокарты кадр кодируется ~10 с, и отмена ждала бы всю очередь — до минуты
+      while (enc.encodeQueueSize > 4 && !failed && !o.signal?.aborted) await new Promise((r) => setTimeout(r, 4));
     }
     await enc.flush();
     if (failed) throw failed;
