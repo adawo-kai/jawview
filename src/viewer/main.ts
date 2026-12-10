@@ -301,14 +301,20 @@ function renderCompareNames() {
   $('cmpNameB').textContent = cmp ? volName(cmp.vol) : '';
 }
 
+let cmpGen = 0;
 async function openCompare(load: () => Promise<Volume>) {
   if (!renderer.ok) return; // сравнение — только в 3D
   const prog = $('cmpProgress');
   prog.textContent = t('cmp.loading');
+  // пока грузится и готовится второй снимок, сравнение могли закрыть, открыть заново или открыть
+  // другой основной снимок — тогда эта загрузка устарела, а её рендер освобождается
+  let g = ++cmpGen;
   try {
     const vol = await load();
-    if (!renderer.ok) return; // 3D отказало, пока грузился снимок
+    if (g !== cmpGen) return;
+    if (!renderer.ok) { prog.textContent = t('cmp.fail'); return; } // 3D отказало, пока грузился снимок
     closeCompare();
+    g = ++cmpGen;
     // контекст прежнего окна потерян — каждый раз новый canvas
     const cv = document.createElement('canvas');
     figB.querySelector('canvas')!.replaceWith(cv);
@@ -322,7 +328,7 @@ async function openCompare(load: () => Promise<Volume>) {
     $<HTMLDialogElement>('compareDialog').close();
     prog.textContent = '';
     await r.setVolume(vol, quality, (f) => { $('q3dB').textContent = f < 1 ? t('3d.preparing', { p: Math.round(f * 100) }) : ''; });
-    if (!renderer.ok) { r.dispose(); closeCompare(); return; }
+    if (g !== cmpGen || !renderer.ok) { r.dispose(); if (g === cmpGen) closeCompare(); return; }
     const wl = wlPreset(vol, 'bone');
     r.setWindow(wl.center, wl.width);
     const info = teethFromLabels(vol);
@@ -337,6 +343,7 @@ async function openCompare(load: () => Promise<Volume>) {
   }
 }
 function closeCompare() {
+  cmpGen++; // готовящееся сравнение (если есть) устарело
   if (cmp) cmp.r.dispose();
   cmp = null;
   figB.hidden = true;
@@ -428,11 +435,14 @@ $('tourAgain').onclick = runTour;
 
 async function prepare3D() {
   if (!v.vol || !renderer.ok) return;
+  const vol = v.vol;
   const q = $('q3d');
-  await renderer.setVolume(v.vol, quality, (f) => {
+  await renderer.setVolume(vol, quality, (f) => {
     q.textContent = f < 1 ? t('3d.preparing', { p: Math.round(f * 100) }) : '';
     $<HTMLElement>('loadBar').style.width = `${Math.round(f * 100)}%`;
   });
+  // пока готовилось, открыли другой снимок или сменили качество — остальное сделает тот вызов
+  if (v.vol !== vol || renderer.busy) return;
   renderer.setWindow(v.wl.center, v.wl.width);
   loadStep('teeth');
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));

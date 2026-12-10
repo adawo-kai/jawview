@@ -456,6 +456,9 @@ function* dilateSteps(src: Uint8Array<ArrayBuffer>, nx: number, ny: number, nz: 
   return a;
 }
 
+/** Подготовка 3D устарела: начата подготовка другого снимка */
+const STALE = Symbol('stale');
+
 export class VolumeRenderer {
   readonly gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
@@ -588,28 +591,44 @@ export class VolumeRenderer {
   /** идёт подготовка 3D (setVolume): записывать видео нельзя — текстура меняется на ходу */
   private preparing = 0;
   get busy() { return this.preparing > 0; }
+  /** номер последнего вызова setVolume: подготовка с устаревшим номером бросается на ближайшей уступке */
+  private gen = 0;
 
   async setVolume(v: Volume, quality: Quality = 'normal', onProgress?: (f: number) => void) {
     if (!this.ok) return;
     this.recCtl?.abort(); // новый снимок — запись прежнего обрывается, два снимка в одно видео не попадут
+    const gen = ++this.gen;
     this.preparing++;
-    try { await this.prepareVolume(v, quality, onProgress); } finally { this.preparing--; }
+    try {
+      await this.prepareVolume(v, quality, gen, onProgress);
+    } catch (e) {
+      if (e !== STALE) throw e; // уже идёт подготовка другого снимка (или того же в другом качестве)
+    } finally {
+      this.preparing--;
+      this.invalidate();
+    }
   }
 
-  private async prepareVolume(v: Volume, quality: Quality, onProgress?: (f: number) => void) {
+  /**
+   * Подготовка идёт кусками (с уступками потоку), и пока она идёт, может начаться следующая —
+   * новый снимок, другое качество. Поэтому всё считается в локальные переменные, а состояние
+   * рендера (снимок, текстуры, размеры) меняется разом в конце, синхронно: иначе 3D собралось бы
+   * из двух снимков (текстура от одного, разметка зубов от другого).
+   */
+  private async prepareVolume(v: Volume, quality: Quality, gen: number, onProgress?: (f: number) => void) {
     const gl = this.gl;
-    this.vol = v;
+    const base = timeSlicer();
+    const slice = { due: base.due, yield: async () => { await base.yield(); if (gen !== this.gen) throw STALE; } };
     const maxTex = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) as number;
     const target = Math.min(TARGET[quality], maxTex);
     const [nx, ny, nz] = v.dims;
     const f = Math.max(1, Math.max(nx, ny, nz) / target);
     const ox = Math.max(2, Math.round(nx / f)), oy = Math.max(2, Math.round(ny / f)), oz = Math.max(2, Math.round(nz / f));
-    this.lo = v.hu ? Math.max(v.min, -1024) : v.min;
-    this.hi = Math.max(this.lo + 1, v.max);
-    const scale = 255 / (this.hi - this.lo);
+    const lo = v.hu ? Math.max(v.min, -1024) : v.min;
+    const hi = Math.max(lo + 1, v.max);
+    const scale = 255 / (hi - lo);
     const out = new Uint8Array(ox * oy * oz);
     const fx = nx / ox, fy = ny / oy, fz = nz / oz;
-    const slice = timeSlicer();
     for (let k = 0; k < oz; k++) {
       const k0 = Math.floor(k * fz), k1 = Math.max(k0 + 1, Math.floor((k + 1) * fz));
       for (let j = 0; j < oy; j++) {
@@ -621,13 +640,19 @@ export class VolumeRenderer {
             const base = (kk * ny + jj) * nx;
             for (let ii = i0; ii < i1; ii++) { s += v.data[base + ii]; c++; }
           }
-          const val = (s / c - this.lo) * scale;
+          const val = (s / c - lo) * scale;
           out[(k * oy + j) * ox + i] = val < 0 ? 0 : val > 255 ? 255 : val;
         }
       }
       if (k % 12 === 0) onProgress?.(k / oz);
       if (slice.due()) await slice.yield();
     }
+    const lab = await this.computeLabels(v, ox, oy, oz, slice);
+    if (gen !== this.gen) return;
+    // ---- дальше синхронно: всё состояние меняется разом ----
+    this.vol = v;
+    this.lo = lo;
+    this.hi = hi;
     if (this.volTex) gl.deleteTexture(this.volTex);
     this.volTex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
@@ -638,7 +663,7 @@ export class VolumeRenderer {
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
     this.dims = [ox, oy, oz];
-    await this.uploadLabels(v, ox, oy, oz, slice);
+    this.uploadLabels(lab, ox, oy, oz);
     const a0 = anchors(v);
     const phys: V3 = [nx * v.spacing[0], ny * v.spacing[1], nz * v.spacing[2]];
     const m = Math.max(...phys);
@@ -655,8 +680,8 @@ export class VolumeRenderer {
     this.invalidate();
   }
 
-  private async uploadLabels(v: Volume, ox: number, oy: number, oz: number, slice: ReturnType<typeof timeSlicer>) {
-    const gl = this.gl;
+  /** Маска зубов, номера и ореол металла в разрешении 3D-текстуры (кусками) */
+  private async computeLabels(v: Volume, ox: number, oy: number, oz: number, slice: ReturnType<typeof timeSlicer>) {
     const hasLab = !!v.labels;
     const occ = new Uint8Array(hasLab ? ox * oy * oz : 1);
     const ids = new Uint8Array(occ.length);
@@ -708,6 +733,11 @@ export class VolumeRenderer {
       const halo = await dilateBoxSliced(metal, ox, oy, oz, rad, slice);
       for (let o = 0; o < ids.length; o++) if (halo[o] && !ids[o]) ids[o] = METAL_HALO;
     }
+    return { hasLab, occ, ids };
+  }
+
+  private uploadLabels({ hasLab, occ, ids }: { hasLab: boolean; occ: Uint8Array; ids: Uint8Array }, ox: number, oy: number, oz: number) {
+    const gl = this.gl;
     const mk = (data: Uint8Array, filter: number, w: number, h: number, d: number) => {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_3D, t);
@@ -718,7 +748,6 @@ export class VolumeRenderer {
       for (const wr of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, wr, gl.CLAMP_TO_EDGE);
       return t;
     };
-    // текстуры меняем разом, после всех уступок: до этого кадры рисуются со старыми
     for (const t of [this.maskTex, this.idsTex]) if (t) gl.deleteTexture(t);
     this.hasLab = hasLab;
     gl.activeTexture(gl.TEXTURE2);
@@ -1107,13 +1136,15 @@ export class VolumeRenderer {
 
   /** PNG текущего вида; null — 3D не работает (шейдер не собрался) */
   snapshot(): string | null {
-    if (!this._ok || !this.ready(true)) return null;
+    // снимок готовится: кадр не рисуется, буфер пуст — вызывающий возьмёт срез вместо 3D
+    if (!this._ok || this.preparing || !this.ready(true)) return null;
     this.draw('full');
     return this.canvas.toDataURL('image/png');
   }
   /** Снимок с заданного вида (для отчёта): камера человека, затемнение и открытый рот не меняются */
   snapshotView(p: V3 | null, dist: number, dir: [number, number], pitch: number): string | null {
-    if (!this._ok || !this.ready(true)) return null;
+    // снимок готовится: кадр не рисуется, буфер пуст — вызывающий возьмёт срез вместо 3D
+    if (!this._ok || this.preparing || !this.ready(true)) return null;
     const keep = { yaw: this.yaw, pitch: this.pitch, dist: this.dist, target: this.target, goal: this.goal, fade: this.fade, open: this.open };
     this.yaw = Math.atan2(dir[0], -dir[1]);
     this.pitch = pitch;

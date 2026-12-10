@@ -139,7 +139,8 @@ export class Viewer {
       if (key && !raw && legacy) {
         // заметки, сохранённые под прежним ключом, переносим на новый, прежний удаляем
         raw = localStorage.getItem(legacy);
-        if (raw) { localStorage.setItem(key, raw); localStorage.removeItem(legacy); }
+        // хранилище переполнено — заметки всё равно показываем, перенесём при следующем открытии
+        if (raw) try { localStorage.setItem(key, raw); localStorage.removeItem(legacy); } catch { /* позже */ }
       }
       const list: unknown = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) for (const n of list) if (validNote(n)) this.notes.set(n.fdi, n);
