@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Откройте 3D-снимок челюсти (КЛКТ, DICOM) прямо в браузере: срезы, 3D, панорама, измерения. Без установки и без отправки данных. Кыргызча, русский, English." />
-  <meta name="theme-color" content="#e7eef1" />
+  <meta name="theme-color" content="#071014" />
   <title data-i18n-doc-title="l.docTitle">Jawview — откройте 3D-снимок челюсти в браузере</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%20width%3D%2232%22%20height%3D%2232%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227.2%22%20fill%3D%22%2310212a%22%2F%3E%3Cg%20transform%3D%22translate(3.85%209.87)%20scale(0.05375)%22%3E%3Cpath%20d%3D%22M2%200H77L133%20156L191%200H226V88L164%20228H88Z%22%20fill%3D%22%23eef3f5%22%2F%3E%3Cpath%20d%3D%22M226%200H263L320%20156L376%200H450L363%20228H287L226%2088Z%22%20fill%3D%22%23f2b705%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" />
 </head>
-<body class="landing">
+<body class="home">
   <a class="skip" href="#main">↓</a>
-  <header class="site-head">
-    <div class="wrap head-row">
+  <header class="hd" id="hd">
+    <div class="hd-row">
       <a class="logo" href="./index.html">
         <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
       </a>
@@ -22,7 +22,7 @@
         <a href="./clinics.html" data-i18n="l.nav.clinics">Клиникам</a>
         <a href="#faq" data-i18n="l.nav.faq">Вопросы</a>
       </nav>
-      <div class="head-actions">
+      <div class="hd-actions">
         <div data-lang-switch></div>
         <a class="btn btn-sun" href="./viewer.html" data-i18n="l.cta.open">Открыть снимок</a>
       </div>
@@ -30,46 +30,119 @@
   </header>
 
   <main id="main">
-    <!-- Первый экран: негатоскоп с живой моделью -->
-    <section class="hero">
-      <div class="wrap hero-grid">
-        <div class="hero-copy">
-          <h1 data-i18n="l.hero.title">Откройте свой 3D-снимок челюсти сами</h1>
-          <p class="hero-lead" data-i18n="l.hero.lead">Клиника дала диск с сотнями непонятных файлов и сказала, что нужна специальная программа? Перетащите папку в Jawview: срезы, 3D и панорама откроются за секунды. Без установки и без интернета.</p>
-          <div class="hero-actions">
-            <a class="btn btn-sun btn-lg" href="./viewer.html" data-i18n="l.cta.open">Открыть снимок</a>
-            <a class="btn btn-ink btn-lg" href="./viewer.html?demo=1" data-i18n="l.cta.demo">Посмотреть демо</a>
+    <!-- Сцена: настоящий снимок челюсти, которым управляет прокрутка -->
+    <section class="stage" id="top" data-theme="dark">
+      <div class="stage-pin">
+        <canvas id="jaw" aria-label="3D"></canvas>
+        <div class="stage-glow" aria-hidden="true"></div>
+
+        <div class="beam" id="beam" aria-hidden="true"><span id="beamMm"></span></div>
+        <div class="ruler" aria-hidden="true"><i id="rulerMark"></i></div>
+
+        <figure class="slice-card" id="sliceCard" aria-hidden="true">
+          <canvas id="sliceCv"></canvas>
+          <figcaption><span id="sliceN"></span><span id="sliceZ"></span></figcaption>
+        </figure>
+
+        <div class="tooth-tag" id="toothTag" aria-hidden="true"><b id="tagName"></b><span id="tagMeta"></span></div>
+
+        <figure class="pano-card" id="panoCard" aria-hidden="true">
+          <canvas id="panoCv"></canvas>
+          <figcaption><i class="dot dot-pano"></i><span data-i18n="layout.pano">Панорама</span></figcaption>
+        </figure>
+
+        <div class="chapters">
+          <div class="ch ch-hero on" data-ch="0">
+            <h1 data-split data-i18n="l.hero.title">Откройте свой 3D-снимок челюсти сами</h1>
+            <p class="lead" data-i18n="l.hero.lead"></p>
+            <div class="actions">
+              <a class="btn btn-sun btn-lg" href="./viewer.html" data-i18n="l.cta.open">Открыть снимок</a>
+              <a class="btn btn-glass btn-lg" href="./viewer.html?demo=1" data-i18n="l.cta.demo">Посмотреть демо</a>
+            </div>
+            <p class="note" data-i18n="l.hero.note"></p>
           </div>
-          <p class="hero-note" data-i18n="l.hero.note">Демо — синтетическая модель, не снимок человека.</p>
+          <div class="ch" data-ch="1">
+            <p class="ch-n"><b>1</b> / 4</p>
+            <h2 data-i18n="l.ch.1t"></h2>
+            <p data-i18n="l.ch.1p"></p>
+          </div>
+          <div class="ch" data-ch="2">
+            <p class="ch-n"><b>2</b> / 4</p>
+            <h2 data-i18n="l.ch.2t"></h2>
+            <p data-i18n="l.ch.2p"></p>
+          </div>
+          <div class="ch" data-ch="3">
+            <p class="ch-n"><b>3</b> / 4</p>
+            <h2 data-i18n="l.ch.3t"></h2>
+            <p data-i18n="l.ch.3p"></p>
+          </div>
+          <div class="ch" data-ch="4">
+            <p class="ch-n"><b>4</b> / 4</p>
+            <h2 data-i18n="l.ch.4t"></h2>
+            <p data-i18n="l.ch.4p"></p>
+          </div>
         </div>
 
-        <div class="lightbox" aria-label="Demo">
-          <div class="clips" aria-hidden="true"><i></i><i></i></div>
-          <div class="film film-main">
-            <canvas id="hero3d"></canvas>
-            <span class="film-tag tl">Jawview&nbsp;3D</span>
-            <span class="film-tag tr" id="heroLoading" data-i18n="l.hero.loading">Строю модель…</span>
-            <span class="film-tag bl" data-i18n="l.film.drag">Потяните, чтобы повернуть</span>
+        <ol class="rail" aria-hidden="true"><li class="on"></li><li></li><li></li><li></li><li></li></ol>
+        <p class="scroll-hint" id="scrollHint"><i aria-hidden="true"></i><span data-i18n="l.scroll">Прокрутите — снимок оживёт</span></p>
+        <p class="stage-status" id="heroLoading" data-i18n="l.hero.loading">Загружаю снимок…</p>
+      </div>
+    </section>
+
+    <!-- Как открыть -->
+    <section class="how" id="how" data-theme="light">
+      <div class="wrap">
+        <h2 class="title" data-split data-i18n="l.how.title">Как открыть диск из клиники</h2>
+        <div class="steps-wrap">
+          <div class="steps-line" aria-hidden="true"><i id="stepsLine"></i></div>
+          <ol class="steps">
+            <li data-reveal><span class="step-n">1</span><h3 data-i18n="l.how.1t"></h3><p data-i18n="l.how.1"></p></li>
+            <li data-reveal><span class="step-n">2</span><h3 data-i18n="l.how.2t"></h3><p data-i18n="l.how.2"></p></li>
+            <li data-reveal><span class="step-n">3</span><h3 data-i18n="l.how.3t"></h3><p data-i18n="l.how.3"></p></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Возможности -->
+    <section class="feats" id="features" data-theme="light">
+      <div class="wrap feats-grid">
+        <div class="feats-head">
+          <h2 class="title" data-split data-i18n="l.feat.title">Что можно делать со снимком</h2>
+          <p class="feats-lead" data-i18n="l.feat.lead"></p>
+          <a class="btn btn-ink btn-lg" href="./viewer.html?demo=2" data-i18n="l.cta.demo">Посмотреть демо</a>
+        </div>
+        <div class="feats-list">
+          <div class="feat" data-reveal>
+            <h3 data-i18n="l.feat.see">Смотреть</h3>
+            <ul><li data-i18n="l.feat.see1"></li><li data-i18n="l.feat.see2"></li><li data-i18n="l.feat.see4"></li><li data-i18n="l.feat.see3"></li></ul>
           </div>
-          <div class="film-row">
-            <figure class="film film-small"><canvas data-film="axial"></canvas><figcaption><i class="dot dot-axial"></i><span data-i18n="l.film.axial">Аксиальный</span></figcaption></figure>
-            <figure class="film film-small"><canvas data-film="coronal"></canvas><figcaption><i class="dot dot-coronal"></i><span data-i18n="l.film.coronal">Корональный</span></figcaption></figure>
-            <figure class="film film-small"><canvas data-film="sagittal"></canvas><figcaption><i class="dot dot-sagittal"></i><span data-i18n="l.film.sagittal">Сагиттальный</span></figcaption></figure>
+          <div class="feat" data-reveal>
+            <h3 data-i18n="l.feat.measure">Измерять</h3>
+            <ul><li data-i18n="l.feat.m1"></li><li data-i18n="l.feat.m2"></li><li data-i18n="l.feat.m3"></li></ul>
+          </div>
+          <div class="feat" data-reveal>
+            <h3 data-i18n="l.feat.understand">Понимать</h3>
+            <ul><li data-i18n="l.feat.u1"></li><li data-i18n="l.feat.u2"></li><li data-i18n="l.feat.u3"></li></ul>
+          </div>
+          <div class="feat" data-reveal>
+            <h3 data-i18n="l.feat.share">Делиться</h3>
+            <ul><li data-i18n="l.feat.s1"></li><li data-i18n="l.feat.s2"></li><li data-i18n="l.feat.s3"></li></ul>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- История -->
-    <section class="story">
-      <div class="wrap story-grid">
+    <!-- История: слова цитаты загораются при прокрутке -->
+    <section class="story" id="story" data-theme="dark">
+      <div class="wrap">
         <blockquote class="quote">
-          <p data-i18n="l.story.quote">«Перед лечением каналов мне сделали 3D-рентген челюсти и сказали, что сырые данные я не открою — нужен специальный софт. Это 800 файлов DICOM».</p>
+          <p id="quoteText" data-words data-i18n="l.story.quote"></p>
           <footer>
             <a href="https://x.com/redp314/status/2088206627954405400" target="_blank" rel="noopener noreferrer" data-i18n="l.story.cite">Паоло Россон, пост в X</a>
           </footer>
         </blockquote>
-        <div class="story-text">
+        <div class="story-text" data-reveal>
           <h2 data-i18n="l.story.title">Всё началось с одного поста</h2>
           <p data-i18n="l.story.p1"></p>
           <p data-i18n="l.story.p2"></p>
@@ -78,108 +151,62 @@
       </div>
     </section>
 
-    <!-- Как открыть -->
-    <section class="how" id="how">
-      <div class="wrap">
-        <h2 class="section-title" data-i18n="l.how.title">Как открыть диск из клиники</h2>
-        <ol class="steps">
-          <li><span class="step-n">1</span><h3 data-i18n="l.how.1t"></h3><p data-i18n="l.how.1"></p></li>
-          <li><span class="step-n">2</span><h3 data-i18n="l.how.2t"></h3><p data-i18n="l.how.2"></p></li>
-          <li><span class="step-n">3</span><h3 data-i18n="l.how.3t"></h3><p data-i18n="l.how.3"></p></li>
-        </ol>
-      </div>
-    </section>
-
-    <!-- Возможности -->
-    <section class="features" id="features">
-      <div class="wrap">
-        <h2 class="section-title" data-i18n="l.feat.title">Что можно делать со снимком</h2>
-        <figure class="pano-film film">
-          <canvas id="panoFilm"></canvas>
-          <figcaption><i class="dot dot-pano"></i><span data-i18n="layout.pano">Панорама</span></figcaption>
-        </figure>
-        <div class="feat-cols">
-          <div>
-            <h3 data-i18n="l.feat.see">Смотреть</h3>
-            <ul><li data-i18n="l.feat.see1"></li><li data-i18n="l.feat.see2"></li><li data-i18n="l.feat.see4"></li><li data-i18n="l.feat.see3"></li></ul>
-          </div>
-          <div>
-            <h3 data-i18n="l.feat.measure">Измерять</h3>
-            <ul><li data-i18n="l.feat.m1"></li><li data-i18n="l.feat.m2"></li><li data-i18n="l.feat.m3"></li></ul>
-          </div>
-          <div>
-            <h3 data-i18n="l.feat.understand">Понимать</h3>
-            <ul><li data-i18n="l.feat.u1"></li><li data-i18n="l.feat.u2"></li><li data-i18n="l.feat.u3"></li></ul>
-          </div>
-          <div>
-            <h3 data-i18n="l.feat.share">Делиться</h3>
-            <ul><li data-i18n="l.feat.s1"></li><li data-i18n="l.feat.s2"></li><li data-i18n="l.feat.s3"></li></ul>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- Приватность -->
-    <section class="privacy" id="privacy">
+    <section class="privacy" id="privacy" data-theme="dark">
       <div class="wrap privacy-grid">
         <div>
-          <h2 class="section-title" data-i18n="l.priv.title">Снимок не покидает ваш компьютер</h2>
+          <h2 class="title" data-split data-i18n="l.priv.title">Снимок не покидает ваш компьютер</h2>
           <p data-i18n="l.priv.p1"></p>
           <p data-i18n="l.priv.p2"></p>
-          <div class="priv-actions">
+          <div class="actions">
             <a class="btn btn-sun btn-lg" href="./download/jawview-offline.html" download data-i18n="l.priv.download">Скачать офлайн-версию</a>
-            <span class="priv-check" data-i18n="l.priv.check"></span>
           </div>
+          <p class="priv-check" data-i18n="l.priv.check"></p>
           <div class="priv-install" data-install-wrap hidden>
-            <button type="button" class="btn btn-ink btn-lg" data-install data-i18n="pwa.installApp">Установить Jawview как приложение</button>
-            <p data-i18n="pwa.landing">Значок появится на рабочем столе или на экране телефона. Jawview будет открываться без интернета, а на компьютере — открывать файлы снимка двойным щелчком.</p>
-            <p class="install-ios" data-install-ios hidden data-i18n="pwa.ios">На iPhone и iPad: в Safari нажмите «Поделиться», затем «На экран „Домой“».</p>
+            <button type="button" class="btn btn-glass btn-lg" data-install data-i18n="pwa.installApp">Установить Jawview как приложение</button>
+            <p data-i18n="pwa.landing"></p>
+            <p class="install-ios" data-install-ios hidden data-i18n="pwa.ios"></p>
           </div>
         </div>
-        <div class="flow" aria-hidden="true">
-          <div class="flow-box flow-pc">
+        <div class="net" id="net" aria-hidden="true">
+          <div class="net-node net-pc">
             <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>
-            <div class="flow-inner">
-              <span class="flow-chip">DICOM</span>
-              <svg class="flow-arrow" viewBox="0 0 40 12"><path d="M0 6h34M29 1l6 5-6 5"/></svg>
-              <span class="flow-chip flow-chip-sun">
-                <svg viewBox="0 0 40 40"><use href="#wv" /></svg>
-              </span>
-            </div>
+            <b data-i18n="l.priv.pc">Ваш компьютер</b>
+            <span data-i18n="l.priv.local">Снимок остаётся здесь</span>
           </div>
-          <div class="flow-cut">
-            <svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 9.5 4 4 0 0 1 17 18z"/><path d="M4 4l16 16"/></svg>
-            <code>connect-src 'none'</code>
+          <div class="net-wire"><i></i><i></i><span class="net-cut"></span></div>
+          <div class="net-node net-cloud">
+            <svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 9.5 4 4 0 0 1 17 18z"/></svg>
+            <b data-i18n="l.priv.net">Интернет</b>
           </div>
+          <code class="net-code"><span id="cspType"></span><i class="caret"></i></code>
         </div>
       </div>
     </section>
 
     <!-- Клиникам -->
-    <section class="clinics" id="clinics">
+    <section class="clinics" id="clinics" data-theme="light">
       <div class="wrap clinics-grid">
         <div class="disc" aria-hidden="true">
-          <div class="disc-label">
-            <svg viewBox="0 0 40 40"><use href="#wv" /></svg>
-          </div>
+          <div class="disc-spin"><div class="disc-label"><svg viewBox="0 0 452 228"><use href="#wv" /></svg></div></div>
           <ul class="disc-files">
             <li><span class="fi fi-dir"></span>DICOM/</li>
             <li><span class="fi"></span>DICOMDIR</li>
             <li class="hl"><span class="fi fi-tish"></span>Jawview.html</li>
           </ul>
         </div>
-        <div>
-          <h2 class="section-title" data-i18n="l.clinic.title">Кладите Jawview на диск пациента вместе со снимком</h2>
+        <div data-reveal>
+          <h2 class="title" data-i18n="l.clinic.title">Кладите Jawview на диск пациента вместе со снимком</h2>
           <p data-i18n="l.clinic.p"></p>
-          <div class="hero-actions"><a class="btn btn-sun btn-lg" href="./clinics.html" data-i18n="l.clinic.more">Подробнее для клиник</a><a class="btn btn-ink btn-lg" href="./download/jawview-offline.html" download data-i18n="l.priv.download">Скачать офлайн-версию</a></div>
+          <div class="actions"><a class="btn btn-sun btn-lg" href="./clinics.html" data-i18n="l.clinic.more">Подробнее для клиник</a><a class="btn btn-ink btn-lg" href="./download/jawview-offline.html" download data-i18n="l.priv.download">Скачать офлайн-версию</a></div>
         </div>
       </div>
     </section>
 
     <!-- Вопросы -->
-    <section class="faq" id="faq">
+    <section class="faq" id="faq" data-theme="light">
       <div class="wrap faq-grid">
-        <h2 class="section-title" data-i18n="l.faq.title">Вопросы</h2>
+        <h2 class="title" data-split data-i18n="l.faq.title">Вопросы</h2>
         <div class="faq-list">
           <details><summary data-i18n="l.faq.q1"></summary><p data-i18n="l.faq.a1"></p></details>
           <details><summary data-i18n="l.faq.q2"></summary><p data-i18n="l.faq.a2"></p></details>
@@ -191,18 +218,25 @@
     </section>
   </main>
 
-  <footer class="site-foot">
-    <div class="wrap foot-grid">
-      <a class="logo" href="./index.html">
-        <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
-      </a>
-      <p class="foot-disc" data-i18n="l.foot.disclaimer"></p>
-      <p class="foot-disc foot-credit" data-i18n="l.foot.sample"></p>
-      <div class="foot-meta">
-        <span data-i18n="l.foot.made"></span>
-        <span class="foot-ky" data-i18n="l.foot.ky"></span>
+  <footer class="ft" data-theme="dark">
+    <div class="wrap">
+      <div class="ft-cta">
+        <p class="ft-big" data-i18n="l.hero.title">Откройте свой 3D-снимок челюсти сами</p>
+        <div class="actions">
+          <a class="btn btn-sun btn-lg" href="./viewer.html" data-i18n="l.cta.open">Открыть снимок</a>
+          <a class="btn btn-glass btn-lg" href="./viewer.html?demo=1" data-i18n="l.cta.demo">Посмотреть демо</a>
+        </div>
       </div>
-      <div data-lang-switch></div>
+      <div class="ft-grid">
+        <p class="ft-disc" data-i18n="l.foot.disclaimer"></p>
+        <p class="ft-disc" data-i18n="l.foot.sample"></p>
+        <div class="ft-meta">
+          <span data-i18n="l.foot.made"></span>
+          <span data-i18n="l.foot.ky"></span>
+          <div data-lang-switch></div>
+        </div>
+      </div>
+      <div class="ft-mark" aria-hidden="true"><span class="wordmark"><span>Ja<b>w</b>iew</span></span></div>
     </div>
   </footer>
 

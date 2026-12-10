@@ -853,6 +853,16 @@ export class VolumeRenderer {
     return [p[0], this.hinge[0] + dy * c - dz * s, this.hinge[1] + dy * s + dz * c];
   }
   resetView() { this.yaw = 0.55; this.pitch = 0.12; this.dist = 2.3; this.target = [0, 0, 0]; this.goal = null; this.invalidate(); }
+  /** Камера и рот прямо из прокрутки страницы (лендинг): ставим сразу, без плавного догона */
+  pose(o: { yaw: number; pitch: number; dist: number; target?: V3 | null; open?: number }) {
+    this.goal = null;
+    this.yaw = o.yaw;
+    this.pitch = o.pitch;
+    this.dist = o.dist;
+    if (o.target !== undefined) this.target = o.target ? this.toBox(o.target) : [0, 0, 0];
+    if (o.open !== undefined) this.open = this.openGoal = o.open;
+    this.poke();
+  }
   /** Появление: модель подлетает и поворачивается к человеку (один раз, после загрузки) */
   intro() {
     const g = { target: [...this.target] as V3, dist: this.dist, yaw: this.yaw, pitch: this.pitch };
