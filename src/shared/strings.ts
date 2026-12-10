@@ -148,6 +148,8 @@ export const STRINGS: Record<string, Entry> = {
   'demo.title': e('Демо-модель', 'Демо-модель', 'Demo model'),
   'demo.sub': e('синтетикалык, адамдын сүрөтү эмес', 'синтетическая, не снимок человека', 'synthetic, not a real person'),
   'demo.source': e('Синтетикалык модель (Jawview)', 'Синтетическая модель (Jawview)', 'Synthetic model (Jawview)'),
+  // демо-снимок не загрузился (нет интернета, в кэш установленной версии он не входит)
+  'demo.offline': e('Интернет жок болгондуктан демо-сүрөт жүктөлгөн жок — анын ордуна синтетикалык модель көрсөтүлдү.', 'Без интернета демо-снимок не загружается — вместо него показана синтетическая модель.', 'The demo scan needs the internet, so a synthetic model is shown instead.'),
   'demo.note36': e('Каналдар пломбаланган — 3D режиминде алтын түстө көрүнөт.', 'Каналы запломбированы — в 3D видны золотым.', 'Root canals filled: shown in gold in 3D.'),
   'demo.note46': e('Пломбаны алмаштыруу керекпи?', 'Пломбу нужно менять?', 'Does this filling need replacing?'),
   'demo.note47': e('Имплант.', 'Имплант.', 'Implant.'),

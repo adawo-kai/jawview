@@ -221,12 +221,19 @@ async function openSample(id = '1') {
     await useVolume(vol);
   } catch (e) {
     console.error(e);
+    // демо-снимок грузится с сайта и в кэш установленной версии не входит: без интернета
+    // показываем синтетическую модель (как в офлайн-файле), а не «снимок не открылся»
+    if (e instanceof Error && e.message === 'sample') { await openPhantom(); toast(t('demo.offline')); return; }
     showError(e);
   }
 }
 
 async function openDemo(id = '1') {
   if (!__OFFLINE__) return openSample(id);
+  return openPhantom();
+}
+
+async function openPhantom() {
   show('loading');
   progress('phantom', 0, 1);
   await new Promise((r) => setTimeout(r, 30));
