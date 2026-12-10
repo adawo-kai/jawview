@@ -80,7 +80,7 @@ export function decodeFrame(ts: string, data: Uint8Array, f: FrameInfo): Uint8Ar
     }
     case CODEC_TS.jpegLs:
     case CODEC_TS.jpegLsNear: {
-      const img = decodeJpegLs(data);
+      const img = decodeJpegLs(data, { width: f.cols, height: f.rows });
       if (img.width !== f.cols || img.height !== f.rows) throw new CodecError('jpeg-ls: size mismatch');
       return toBytes(img.data, n, bpp);
     }

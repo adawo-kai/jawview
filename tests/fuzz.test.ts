@@ -125,3 +125,24 @@ describe('найденные фаззингом', () => {
     await parseDicom(b.slice(0, at + 10)).catch((e) => expect(e).toBeInstanceOf(DicomError));
   });
 });
+
+describe('JPEG-LS: найденный фаззингом вечный цикл', () => {
+  // испорченный поток раздувал накопитель контекста до 1,8 млрд — сдвиг nt <<= 1 переполнялся,
+  // и подбор параметра k не заканчивался никогда (вкладка висла)
+  const file = join(ROOT, 'codecs', 'fuzz', 'jls-hang-1.dcm');
+  const stream = () => {
+    const b = new Uint8Array(readFileSync(file));
+    const s = Buffer.from(b).toString('latin1');
+    return b.slice(s.indexOf('\xff\xd8'));
+  };
+  it('декодер сам по себе: ошибка, а не зависание', async () => {
+    const { decodeJpegLs } = await import('../src/viewer/codecs/jpegls');
+    const t = performance.now();
+    expect(() => decodeJpegLs(stream())).toThrow(/corrupt/);
+    expect(performance.now() - t).toBeLessThan(1000);
+  });
+  it('через разбор DICOM: понятная ошибка', async () => {
+    const d = await parseDicom(new Uint8Array(readFileSync(file)));
+    expect(() => d.frame(0, new Int16Array(d.rows * d.cols), 0)).toThrow(DicomError);
+  });
+});

@@ -85,7 +85,12 @@ function defaults(maxval: number, near: number): Params {
   return { maxval, t1, t2, t3, reset: 64 };
 }
 
-export function decodeJpegLs(d: Uint8Array): JlsImage {
+/** В правильном потоке k не больше разрядности (≤ 16). Больше — данные испорчены: накопители
+ * контекста раздуваются, сдвиг nt <<= 1 переполняется и цикл подбора k становится вечным */
+const K_MAX = 24;
+
+/** expect — размер кадра из заголовка DICOM: несовпадение ловим до декодирования */
+export function decodeJpegLs(d: Uint8Array, expect?: { width: number; height: number }): JlsImage {
   const u16 = (p: number) => (d[p] << 8) | d[p + 1];
   if (u16(0) !== 0xffd8) throw new JlsError('jpeg-ls: no SOI');
   let p = 2;
@@ -119,6 +124,7 @@ export function decodeJpegLs(d: Uint8Array): JlsImage {
       if (comps !== 1 || ns !== 1) throw new JlsError(`jpeg-ls: ${comps} components are not supported`);
       if (!width || !height || bits < 2 || bits > 16) throw new JlsError('jpeg-ls: bad frame header');
       if (pt) throw new JlsError('jpeg-ls: point transform is not supported');
+      if (expect && (width !== expect.width || height !== expect.height)) throw new JlsError('jpeg-ls: size mismatch');
       void ilv;
       const data = decodeScan(d, seg + len - 2, width, height, bits, near, lse, restart);
       return { width, height, bits, data };
@@ -219,7 +225,7 @@ function decodeScan(d: Uint8Array, start: number, W: number, H: number, P: numbe
         const ri = Math.abs(Ra - rb) <= NEAR ? 1 : 0;
         const temp = rA[ri] + (rN[ri] >> 1) * ri;
         let k = 0;
-        for (let nt = rN[ri]; nt < temp; nt <<= 1) k++;
+        for (let nt = rN[ri]; nt < temp; nt <<= 1) if (++k > K_MAX) throw new JlsError('jpeg-ls: corrupt data');
         const em = decodeValue(k, LIMIT - J[RUNindex] - 1);
         const t = em + ri;
         const map = t & 1;
@@ -246,7 +252,7 @@ function decodeScan(d: Uint8Array, start: number, W: number, H: number, P: numbe
       Px += sign * C[Q];
       if (Px < 0) Px = 0; else if (Px > MAXVAL) Px = MAXVAL;
       let k = 0;
-      for (let nt = N[Q]; nt < A[Q]; nt <<= 1) k++;
+      for (let nt = N[Q]; nt < A[Q]; nt <<= 1) if (++k > K_MAX) throw new JlsError('jpeg-ls: corrupt data');
       const m = decodeValue(k, LIMIT);
       let err = (m >> 1) ^ -(m & 1);
       if (k === 0 && NEAR === 0 && 2 * B[Q] + N[Q] - 1 < 0) err = ~err;
