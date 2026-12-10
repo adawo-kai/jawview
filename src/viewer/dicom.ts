@@ -464,7 +464,7 @@ function decodeRle(src: Uint8Array, n: number, bpp: number): Uint8Array {
  * потока, arrayBuffer, склейка с заголовком), поэтому 1 ГБ, а не 2–4 */
 const INFLATE_LIMIT = 1024 ** 3;
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+async function inflateOnce(data: Uint8Array): Promise<Uint8Array> {
   let n = 0;
   const cap = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, ctl) {
@@ -475,6 +475,24 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   });
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(cap);
   return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
+ * Байты после конца сжатого потока (выравнивание до чётной длины, мусор записывающей программы)
+ * браузер считает ошибкой и при этом выбрасывает уже распакованное. Тогда распаковываем заново,
+ * отрезая хвост по байту (обычно хватает одного). По-настоящему обрезанный поток так и не
+ * распакуется — остаётся исходная ошибка.
+ */
+async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+  try {
+    return await inflateOnce(data);
+  } catch (e) {
+    if (e instanceof DicomError) throw e;
+    for (let k = 1; k <= 16 && k < data.length; k++) {
+      try { return await inflateOnce(data.subarray(0, data.length - k)); } catch (e2) { if (e2 instanceof DicomError) throw e2; }
+    }
+    throw e;
+  }
 }
 
 /** Быстрая проверка: похоже ли на DICOM */

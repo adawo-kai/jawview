@@ -1,6 +1,9 @@
-import { gzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { deflateRawSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { validNote } from '../src/viewer/core';
+import { parseDicom } from '../src/viewer/dicom';
 import { loadNifti, NiftiTooLarge } from '../src/viewer/nifti';
 import { makeNifti } from './make';
 
@@ -25,7 +28,7 @@ describe('заметки из хранилища (в Chromium все file://-с�
 });
 
 /** Заголовок NIfTI-1 с заданными размерами (uint8), без данных */
-function header(dims: [number, number, number]): Uint8Array {
+function header(dims: [number, number, number]): Uint8Array<ArrayBuffer> {
   const h = new Uint8Array(352);
   const dv = new DataView(h.buffer);
   dv.setInt32(0, 348, true);
@@ -65,5 +68,41 @@ describe('NIfTI: «бомба» в .nii.gz', () => {
     const vol = await loadNifti(new Blob([nii]), 'x.nii', new Blob([bigLabels]));
     expect(vol.dims).toEqual([8, 8, 8]);
     expect(vol.labels).toBeUndefined();
+  });
+});
+
+describe('Deflated DICOM', () => {
+  // Из готового среза Explicit VR LE делаем Deflated: тот же набор данных, сжатый deflate, а после
+  // сжатого потока — лишний байт (выравнивание до чётной длины; так пишет, например, pydicom-пример
+  // image_dfl.dcm). Браузерный DecompressionStream считает хвост ошибкой — снимок не открывался.
+  const src = new Uint8Array(readFileSync(join(__dirname, '..', 'testdata', 'explicit', 'I0000')));
+  const dv = new DataView(src.buffer, src.byteOffset);
+  const metaEnd = 144 + dv.getUint32(140, true); // (0002,0000) UL — длина группы 0002
+  const body = src.subarray(metaEnd);
+  const ts = '1.2.840.10008.1.2.1.99';
+  const el = (g: number, e: number, vr: string, v: Uint8Array) => {
+    const h = Buffer.alloc(8);
+    h.writeUInt16LE(g, 0); h.writeUInt16LE(e, 2); h.write(vr, 4, 'latin1'); h.writeUInt16LE(v.length, 6);
+    return Buffer.concat([h, v]);
+  };
+  const tsEl = el(2, 0x10, 'UI', Buffer.from(ts.length % 2 ? ts + '\0' : ts, 'latin1'));
+  const len = Buffer.alloc(4); len.writeUInt32LE(tsEl.length);
+  const head = Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), el(2, 0, 'UL', len), tsEl]);
+
+  for (const tail of [0, 1, 7]) {
+    it(`распаковывается${tail ? ` с ${tail} лишними байтами после сжатого потока` : ''}`, async () => {
+      const file = new Uint8Array(Buffer.concat([head, deflateRawSync(body), Buffer.alloc(tail, 0)]));
+      const [a, b] = await Promise.all([parseDicom(src), parseDicom(file)]);
+      expect(b.ts).toBe(ts);
+      expect([b.rows, b.cols]).toEqual([a.rows, a.cols]);
+      const pa = new Int16Array(a.rows * a.cols), pb = new Int16Array(b.rows * b.cols);
+      a.frame(0, pa, 0); b.frame(0, pb, 0);
+      expect(pb).toEqual(pa);
+    });
+  }
+  it('по-настоящему обрезанный поток — ошибка, а не «пустой» снимок', async () => {
+    const z = deflateRawSync(body);
+    const file = new Uint8Array(Buffer.concat([head, z.subarray(0, z.length >> 1)]));
+    await expect((async () => { const d = await parseDicom(file); d.frame(0, new Int16Array(d.rows * d.cols), 0); })()).rejects.toThrow();
   });
 });
