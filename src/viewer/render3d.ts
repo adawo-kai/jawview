@@ -1,6 +1,7 @@
 // 3D-рендер объёма на WebGL2: ray marching по 3D-текстуре.
 // Режимы: DVR (передаточная функция), MIP, изоповерхность.
 import type { Volume } from './volume';
+import { encodeWebm, pickWebmCodec } from './video';
 import type { ToothRegion } from './teeth3d';
 
 export type Mode3D = 'teeth' | 'dvr' | 'mip' | 'iso';
@@ -489,6 +490,9 @@ export class VolumeRenderer {
   private lastT = 0;
   onFrame?: () => void;
   readonly ok: boolean;
+  /** запись видео: размер кадра задан явно, обычный цикл не рисует */
+  private forced: [number, number] | null = null;
+  private recording = false;
 
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false });
@@ -894,6 +898,7 @@ export class VolumeRenderer {
     this.raf = requestAnimationFrame(this.loop);
     const dt = this.lastT ? Math.min(0.05, (t - this.lastT) / 1000) : 0;
     this.lastT = t;
+    if (this.recording) return;
     if (this.autoRotate && this.vol) { this.yaw += dt * 0.35; this.dirty = true; }
     if (this.open !== this.openGoal) {
       const d = this.openGoal - this.open, k = 1 - Math.pow(0.004, dt || 0.016);
@@ -954,8 +959,8 @@ export class VolumeRenderer {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     // неподвижный кадр — всегда в полном разрешении; в движении — с поправкой на скорость видеокарты
     const s = q === 'full' ? 1 : (fast ? 0.6 : 0.85) * this.renderScale;
-    const w = Math.max(2, Math.round(this.canvas.clientWidth * dpr * s));
-    const h = Math.max(2, Math.round(this.canvas.clientHeight * dpr * s));
+    const w = this.forced ? this.forced[0] : Math.max(2, Math.round(this.canvas.clientWidth * dpr * s));
+    const h = this.forced ? this.forced[1] : Math.max(2, Math.round(this.canvas.clientHeight * dpr * s));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
@@ -1055,8 +1060,114 @@ export class VolumeRenderer {
     return url;
   }
 
+  /** Умеет ли браузер записать видео (WebCodecs или хотя бы MediaRecorder) */
+  static canRecord(): boolean {
+    return (typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined') || !!VolumeRenderer.recorderType();
+  }
+  /** Формат для запасного пути через MediaRecorder (null — не умеет) */
+  private static recorderType(): string | null {
+    if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') return null;
+    for (const t of ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1', 'video/mp4']) {
+      if (MediaRecorder.isTypeSupported(t)) return t;
+    }
+    return null;
+  }
+
+  /**
+   * Видео одного полного оборота вокруг снимка (длинная сторона 1280, фон background).
+   * Основной путь — WebCodecs: каждый кадр рисуется в полном качестве и кодируется по очереди,
+   * видео ровно 30 кадров/с при любой видеокарте. Запасной (Safari, старые браузеры) —
+   * MediaRecorder в реальном времени. Всё на компьютере пользователя, в сеть ничего не уходит.
+   * После записи камера и автоповорот возвращаются как были.
+   */
+  async recordTurn(o: { seconds: number; background: string; onProgress?: (p: number) => void; signal?: AbortSignal }): Promise<{ blob: Blob; ext: 'webm' | 'mp4' }> {
+    if (!this.ok || !this.vol) throw new Error('nothing to record');
+    if (this.recording) throw new Error('already recording');
+    const cw = this.canvas.clientWidth || 16, ch = this.canvas.clientHeight || 9;
+    const L = 1280, fps = 30;
+    let W = cw >= ch ? L : Math.round((L * cw) / ch), H = cw >= ch ? Math.round((L * ch) / cw) : L;
+    W = Math.max(2, W - (W % 2)); H = Math.max(2, H - (H % 2));
+    const out = document.createElement('canvas');
+    out.width = W; out.height = H;
+    const ctx = out.getContext('2d');
+    if (!ctx) throw new Error('no 2d context');
+    const codec = await pickWebmCodec(W, H, fps);
+    const mrType = codec ? null : VolumeRenderer.recorderType();
+    if (!codec && !mrType) throw new Error('video recording is not supported');
+    if (o.signal?.aborted) throw new DOMException('Recording cancelled', 'AbortError');
+
+    const keep = { yaw: this.yaw, auto: this.autoRotate };
+    this.autoRotate = false;
+    this.goal = null;
+    this.recording = true;
+    this.forced = [W, H];
+    const paint = (p: number, q: 'full' | 'rotate') => {
+      this.yaw = keep.yaw + p * Math.PI * 2;
+      this.draw(q);
+      ctx.fillStyle = o.background;
+      ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(this.canvas, 0, 0, W, H);
+      this.onFrame?.();
+    };
+    try {
+      if (codec) {
+        // слабая видеокарта: если кадр полного качества рисуется дольше ~¼ с, пишем в качестве
+        // автоповорота — иначе 300 кадров займут минуты
+        const t0 = performance.now();
+        paint(0, 'full');
+        const q = performance.now() - t0 > 250 ? 'rotate' : 'full';
+        const blob = await encodeWebm(out, (p) => paint(p, q), { codec, seconds: o.seconds, fps, onProgress: o.onProgress, signal: o.signal });
+        return { blob, ext: 'webm' };
+      }
+      const blob = await recordRealtime(out, (p) => paint(p, 'rotate'), mrType!, o);
+      return { blob, ext: mrType!.startsWith('video/mp4') ? 'mp4' : 'webm' };
+    } finally {
+      this.forced = null;
+      this.recording = false;
+      this.yaw = keep.yaw;
+      this.autoRotate = keep.auto;
+      this.lastT = 0;
+      this.invalidate();
+    }
+  }
+
   dispose() {
     cancelAnimationFrame(this.raf);
     if (this.ok) this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
+}
+
+/** Запасной путь: MediaRecorder пишет холст в реальном времени, угол зависит от прошедшего времени */
+function recordRealtime(out: HTMLCanvasElement, paint: (p: number) => void, type: string,
+  o: { seconds: number; onProgress?: (p: number) => void; signal?: AbortSignal }): Promise<Blob> {
+  const stream = out.captureStream(30);
+  let rec: MediaRecorder;
+  try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 }); }
+  catch (e) { stream.getTracks().forEach((tr) => tr.stop()); return Promise.reject(e); }
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  return new Promise((resolve, reject) => {
+    let t0 = 0, raf = 0, aborted = false, failed: unknown = null;
+    rec.onstop = () => {
+      cancelAnimationFrame(raf);
+      stream.getTracks().forEach((tr) => tr.stop());
+      if (aborted) return reject(new DOMException('Recording cancelled', 'AbortError'));
+      if (failed) return reject(failed);
+      if (!chunks.length) return reject(new Error('empty video'));
+      resolve(new Blob(chunks, { type: type.split(';')[0] }));
+    };
+    rec.onerror = () => { failed = new Error('MediaRecorder error'); if (rec.state !== 'inactive') rec.stop(); };
+    const frame = (t: number) => {
+      if (aborted || failed) return;
+      if (!t0) t0 = t;
+      const p = Math.min(1, (t - t0) / (o.seconds * 1000));
+      try { paint(p); } catch (e) { failed = e; if (rec.state !== 'inactive') rec.stop(); return; }
+      o.onProgress?.(p);
+      if (p >= 1) { setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, 150); return; } // последний кадр успевает попасть в поток
+      raf = requestAnimationFrame(frame);
+    };
+    o.signal?.addEventListener('abort', () => { aborted = true; if (rec.state !== 'inactive') rec.stop(); }, { once: true });
+    rec.start(1000);
+    raf = requestAnimationFrame(frame);
+  });
 }

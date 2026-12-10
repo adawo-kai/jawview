@@ -94,6 +94,23 @@ for (const id of ['1', '2']) {
   });
 }
 
+await check('запись видео вращения: идёт и отменяется без файла', async (page) => {
+  await page.addInitScript(() => { localStorage.setItem('tish:tour:v1', '1'); localStorage.setItem('tish:tour:simple:v1', '1'); }); // подсказки первого входа закрывают панель
+  await page.goto(`${BASE}/viewer.html?demo=2`);
+  await hasVolume(page, 120_000);
+  const btn = page.locator('#recordBtn');
+  if (!(await btn.isVisible())) throw new Error('кнопки «Видео» нет');
+  let saved = 0;
+  page.on('download', () => saved++);
+  await btn.click();
+  // в smoke нет видеокарты (SwiftShader): кадр рисуется секунды, поэтому ждём только начала записи
+  await page.waitForFunction(() => document.getElementById('recordBtn').getAttribute('aria-pressed') === 'true' && /\d+%/.test(document.getElementById('recordBtn').textContent), null, { timeout: 30_000 });
+  await btn.click();
+  await page.waitForFunction(() => document.getElementById('recordBtn').getAttribute('aria-pressed') === 'false', null, { timeout: 30_000 });
+  await page.waitForTimeout(500);
+  if (saved) throw new Error('после отмены сохранился файл');
+});
+
 for (const f of ['jll-s16-multi.dcm', 'jls-s16-multi.dcm', 'j2k-s16-multi.dcm', 'rle-s16.dcm']) {
   await check(`сжатый DICOM ${f}`, async (page) => {
     await page.goto(`${BASE}/viewer.html`);

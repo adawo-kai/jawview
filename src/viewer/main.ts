@@ -727,6 +727,54 @@ function setRotate(on: boolean) {
   sp.textContent = t(sp.dataset.i18n);
 }
 $('rotateBtn').onclick = () => setRotate(!renderer.autoRotate);
+
+// ---------- Видео: один полный оборот ----------
+let recAbort: AbortController | null = null;
+const recBtn = $<HTMLButtonElement>('recordBtn');
+recBtn.hidden = !renderer.ok || !VolumeRenderer.canRecord();
+function recLabel(p: number | null) {
+  const sp = recBtn.querySelector('span')!;
+  if (p === null) {
+    sp.dataset.i18n = '3d.record';
+    sp.textContent = t('3d.record');
+    recBtn.title = t('3d.recordTitle');
+    recBtn.setAttribute('aria-pressed', 'false');
+  } else {
+    delete sp.dataset.i18n; // проценты обновляются сами, перевод их не трогает
+    sp.textContent = t('3d.recording', { p: String(Math.round(p * 100)) });
+    recBtn.title = t('3d.recordCancel');
+    recBtn.setAttribute('aria-pressed', 'true');
+  }
+}
+recBtn.onclick = async () => {
+  if (recAbort) { recAbort.abort(); return; }
+  if (!v.vol) return;
+  const wasRotating = renderer.autoRotate;
+  setRotate(false);
+  recAbort = new AbortController();
+  recLabel(0);
+  const host = canvas3d.closest('.view') as HTMLElement | null;
+  const bg = host ? getComputedStyle(host).backgroundColor : '';
+  try {
+    const { blob, ext } = await renderer.recordTurn({
+      seconds: 10,
+      background: bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' ? bg : '#0b1418',
+      onProgress: recLabel,
+      signal: recAbort.signal,
+    });
+    const url = URL.createObjectURL(blob);
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    download(url, `jawview-3d-${stamp}.${ext}`);
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    toast(t('rec.saved'));
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === 'AbortError')) { console.error(e); toast(t('rec.fail')); }
+  } finally {
+    recAbort = null;
+    recLabel(null);
+    if (wasRotating) setRotate(true);
+  }
+};
 $('reset3d').onclick = () => {
   if (simple) return startOver();
   setRotate(false);
