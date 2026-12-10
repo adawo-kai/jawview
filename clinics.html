@@ -6,15 +6,14 @@
   <meta name="description" content="Jawview для клиник: положите на флешку пациента один файл рядом со снимком — и пациент откроет свой 3D-снимок на любом компьютере, без установки и без интернета." />
   <meta name="theme-color" content="#e7eef1" />
   <title data-i18n-doc-title="c.docTitle">Jawview для клиник — снимок, который пациент откроет сам</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d7262f'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23f2b705' stroke-width='2'/%3E%3Cpath d='M16 4v24M4 16h24' stroke='%23f2b705' stroke-width='1.5'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%20width%3D%2232%22%20height%3D%2232%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227.2%22%20fill%3D%22%2310212a%22%2F%3E%3Cg%20transform%3D%22translate(3.85%209.87)%20scale(0.05375)%22%3E%3Cpath%20d%3D%22M2%200H77L133%20156L191%200H226V88L164%20228H88Z%22%20fill%3D%22%23eef3f5%22%2F%3E%3Cpath%20d%3D%22M226%200H263L320%20156L376%200H450L363%20228H287L226%2088Z%22%20fill%3D%22%23f2b705%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" />
 </head>
 <body class="landing clinics-page">
   <a class="skip" href="#main">↓</a>
   <header class="site-head">
     <div class="wrap head-row">
-      <a class="logo" href="./index.html" aria-label="Jawview">
-        <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg>
-        <span data-i18n="brand">Jawview</span>
+      <a class="logo" href="./index.html">
+        <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
       </a>
       <nav class="nav" aria-label="Sections">
         <a href="#how" data-i18n="c.nav.how">Как это работает</a>
@@ -23,7 +22,7 @@
       </nav>
       <div class="head-actions">
         <div data-lang-switch></div>
-        <a class="btn btn-red" href="#make" data-i18n="c.cta">Подготовить файл</a>
+        <a class="btn btn-sun" href="#make" data-i18n="c.cta">Подготовить файл</a>
       </div>
     </div>
   </header>
@@ -35,7 +34,7 @@
           <h1 data-i18n="c.title">Пациент откроет свой снимок сам — без вашей программы</h1>
           <p class="hero-lead" data-i18n="c.lead">Запишите на флешку рядом со снимком один файл Jawview. Он откроется на любом компьютере в обычном браузере: без установки, без интернета, на кыргызском, русском или английском.</p>
           <div class="hero-actions">
-            <a class="btn btn-red btn-lg" href="#make" data-i18n="c.cta">Подготовить файл</a>
+            <a class="btn btn-sun btn-lg" href="#make" data-i18n="c.cta">Подготовить файл</a>
             <a class="btn btn-ink btn-lg" href="./viewer.html?demo=2" data-i18n="c.seeDemo">Как это видит пациент</a>
           </div>
         </div>
@@ -103,7 +102,7 @@
           </div>
           <p class="c-error" id="fError" role="alert"></p>
           <div class="c-actions">
-            <button type="submit" class="btn btn-red btn-lg" id="fDownload" data-i18n="c.f.download">Скачать файл для клиники</button>
+            <button type="submit" class="btn btn-sun btn-lg" id="fDownload" data-i18n="c.f.download">Скачать файл для клиники</button>
             <button type="button" class="btn-text" id="fPlain" data-i18n="c.f.plain">Скачать без названия клиники</button>
           </div>
           <p class="c-small" data-i18n="c.f.note">Файл собирается прямо в вашем браузере, название и логотип никуда не отправляются. Файл не зависит от нашего сайта и продолжит работать, даже если сайт будет недоступен.</p>
@@ -113,7 +112,7 @@
           <p class="c-preview-cap" data-i18n="c.preview">Так пациент увидит файл</p>
           <div class="pv">
             <div class="pv-top">
-              <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg><b data-i18n="brand">Jawview</b>
+              <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
               <span class="pv-clinic" id="pvBadge" hidden><img id="pvBadgeLogo" alt="" hidden /><span id="pvBadgeName"></span></span>
             </div>
             <div class="pv-body">
@@ -135,7 +134,7 @@
           <button type="button" class="btn btn-ink btn-lg" id="printLeaflet" data-i18n="c.leaf.print">Распечатать памятку</button>
         </div>
         <article class="leaflet" id="leafletCard">
-          <header><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg><b id="leafClinic" data-i18n="c.leaf.h">Ваш 3D-снимок зубов</b></header>
+          <header><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#wv" /></svg><b id="leafClinic" data-i18n="c.leaf.h">Ваш 3D-снимок зубов</b></header>
           <ol>
             <li data-i18n="c.leaf.s1">Вставьте флешку в компьютер и откройте её.</li>
             <li data-i18n="c.leaf.s2">Дважды щёлкните по файлу «Открыть снимок — Jawview». Он откроется в браузере, интернет не нужен.</li>
@@ -151,8 +150,7 @@
   <footer class="site-foot">
     <div class="wrap foot-grid">
       <a class="logo" href="./index.html">
-        <svg viewBox="0 0 40 40" aria-hidden="true"><use href="#tunduk" /></svg>
-        <span data-i18n="brand">Jawview</span>
+        <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
       </a>
       <p class="foot-disc" data-i18n="l.foot.disclaimer"></p>
       <div class="foot-meta">
@@ -164,10 +162,9 @@
   </footer>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="tunduk" viewBox="0 0 40 40">
-      <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="2.4" />
-      <path d="M13.6 3.6c3.3 10.4 3.3 22.4 0 32.8M20 3v34M26.4 3.6c-3.3 10.4-3.3 22.4 0 32.8" fill="none" stroke="currentColor" stroke-width="2" />
-      <path d="M3.6 13.6c10.4 3.3 22.4 3.3 32.8 0M3 20h34M3.6 26.4c10.4-3.3 22.4-3.3 32.8 0" fill="none" stroke="currentColor" stroke-width="2" />
+    <symbol id="wv" viewBox="0 0 452 228">
+      <path d="M2 0H77L133 156L191 0H226V88L164 228H88Z" fill="currentColor" />
+      <path d="M226 0H263L320 156L376 0H450L363 228H287L226 88Z" style="fill: var(--wm-acc, #f2b705)" />
     </symbol>
   </svg>
   <script type="module" src="/src/clinics/main.ts"></script>

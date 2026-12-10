@@ -3,11 +3,12 @@
   --font-display: 'Unbounded Variable', 'Unbounded', system-ui, sans-serif;
   --font-text: 'Golos Text Variable', 'Golos Text', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  /* Флаг и тюндюк */
+  /* Один фирменный цвет действий — янтарь. Красный — только «болит» и ошибки */
   --red: #d7262f;
   --red-deep: #b51d26;
   --sun: #f2b705;
   --sun-deep: #d99f00;
+  --sun-ink: #8a6200; /* янтарь для текста на светлом фоне */
 
   /* Цвета плоскостей (как на флаге + зелёный для третьей оси) */
   --axial: #e2343f;
@@ -63,3 +64,8 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* Слово-логотип: правая половина «w» — это «v» из view */
+.wordmark { font-family: var(--font-display); font-weight: 600; letter-spacing: -.005em; line-height: 1; white-space: nowrap; }
+.wordmark b { font-weight: inherit; background: linear-gradient(90deg, currentColor 50%, var(--wm-acc, var(--sun)) 50%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+@media print { .wordmark b { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

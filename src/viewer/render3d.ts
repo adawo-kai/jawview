@@ -216,7 +216,7 @@ void main(){
           float fres = pow(1.0 - abs(dot(n, view)), 2.2);
           float a0 = clamp(gl * 6.0, 0.0, 1.0) * (0.035 + 0.5 * fres) * glass;
           float a = 1.0 - pow(1.0 - a0, uStep / uRefStep);
-          vec3 col = mix(vec3(0.30, 0.45, 0.52), vec3(0.72, 0.88, 0.95), fres);
+          vec3 col = mix(vec3(0.26, 0.24, 0.24), vec3(0.80, 0.73, 0.69), fres);
           acc.rgb += (1.0 - acc.a) * a * col;
           acc.a += (1.0 - acc.a) * a;
         }
@@ -853,6 +853,15 @@ export class VolumeRenderer {
     return [p[0], this.hinge[0] + dy * c - dz * s, this.hinge[1] + dy * s + dz * c];
   }
   resetView() { this.yaw = 0.55; this.pitch = 0.12; this.dist = 2.3; this.target = [0, 0, 0]; this.goal = null; this.invalidate(); }
+  /** Появление: модель подлетает и поворачивается к человеку (один раз, после загрузки) */
+  intro() {
+    const g = { target: [...this.target] as V3, dist: this.dist, yaw: this.yaw, pitch: this.pitch };
+    this.yaw -= 1.1;
+    this.pitch += 0.3;
+    this.dist *= 1.45;
+    this.goal = g;
+    this.invalidate();
+  }
   view(name: 'front' | 'left' | 'right' | 'top' | 'bottom') {
     const m = { front: [0, 0], right: [-Math.PI / 2, 0], left: [Math.PI / 2, 0], top: [0, 1.45], bottom: [0, -1.45] }[name];
     this.yaw = m[0]; this.pitch = m[1];

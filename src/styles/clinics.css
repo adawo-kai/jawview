@@ -47,7 +47,7 @@
 .c-field input[type='text']:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .c-logo-row { display: flex; align-items: center; gap: 14px; }
 .btn-text { background: none; border: 0; padding: 0; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.btn-text:hover { color: var(--red); }
+.btn-text:hover { color: var(--sun-ink); }
 .c-error { min-height: 1.5em; margin: 0 0 6px; color: var(--red); font-weight: 600; font-size: 15px; }
 .c-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }
 .c-small { margin: 22px 0 0; color: var(--ink-2); font-size: 14px; max-width: 56ch; }
@@ -56,7 +56,7 @@
 .c-preview-cap { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; }
 .pv { border-radius: 14px; overflow: hidden; background: #0b1519; color: #e6eef1; box-shadow: 0 30px 60px -30px rgba(17, 34, 42, .55); font-size: 13px; }
 .pv-top { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-bottom: 1px solid #1f3038; }
-.pv-top svg { width: 22px; height: 22px; color: var(--sun); }
+.pv-top .wordmark { font-size: 16px; color: #e6eef1; }
 .pv-clinic { display: flex; align-items: center; gap: 6px; margin-left: 8px; padding-left: 10px; border-left: 1px solid #2a3d45; font-weight: 600; min-width: 0; }
 .pv-clinic span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv img { height: 22px; width: auto; max-width: 60px; object-fit: contain; background: #fff; border-radius: 3px; padding: 1px; }
@@ -76,7 +76,7 @@
 .c-leaflet p { color: var(--ink-2); margin: -8px 0 26px; max-width: 46ch; }
 .leaflet { background: #fff; color: #13232b; border-radius: 6px; padding: 26px 28px; box-shadow: 0 24px 50px -28px rgba(17, 34, 42, .45); max-width: 520px; }
 .leaflet header { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 2px solid #13232b; }
-.leaflet header svg { width: 28px; height: 28px; color: var(--red); flex: none; }
+.leaflet header svg { width: 34px; height: 28px; color: #11222a; flex: none; }
 .leaflet header b { font-family: var(--font-display); font-weight: 600; font-size: 18px; line-height: 1.25; }
 .leaflet ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; font-size: 15.5px; }
 .leaflet > p { margin: 0 0 10px !important; color: #4a5f6a !important; font-size: 14px; }

@@ -16,6 +16,7 @@ import { buildReport } from './report';
 import { analyzeTooth, estimateOcclusal, type ToothRegion, type V3 } from './teeth3d';
 import { autoNumber, autoThreshold, isUpperFdi } from './autonum';
 import { regionFromLabels, toothFindings, type Finding } from './findings';
+import { archSvg } from './archchart';
 import { startTour, tourSeen, type TourStep } from './tour';
 import { readClinic } from '../shared/clinic';
 import { initPwa } from '../shared/pwa';
@@ -153,8 +154,19 @@ const pano = new PanoView(
 
 // ---------- Загрузка ----------
 const stageText: Record<LoadStage, string> = { scan: 'load.scan', headers: 'load.headers', pixels: 'load.pixels', finish: 'load.finish' };
+type LoadStep = 'read' | 'build' | 'teeth';
+/** Шаг загрузки: прошедшие отмечены галочкой, текущий — с полосой прогресса */
+function loadStep(step: LoadStep) {
+  const order: LoadStep[] = ['read', 'build', 'teeth'];
+  const k = order.indexOf(step);
+  $$('#loadSteps li').forEach((li, i) => { li.dataset.state = i < k ? 'done' : i === k ? 'on' : ''; });
+  $<HTMLElement>('loadBar').style.width = '0%';
+  $('loadStage').textContent = '';
+  $('loadCount').textContent = '';
+}
 function progress(stage: LoadStage | 'phantom' | 'sample' | '3d', done: number, total: number) {
-  $('loadStage').textContent = t(stage in stageText ? stageText[stage as LoadStage] : `load.${stage}`);
+  if ($('loadSteps').querySelector('[data-state="on"]')?.getAttribute('data-step') !== 'read' && stage !== '3d') loadStep('read');
+  $('loadStage').textContent = stage === '3d' ? '' : t(stage in stageText ? stageText[stage as LoadStage] : `load.${stage}`);
   $<HTMLElement>('loadBar').style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
   $('loadCount').textContent = total > 1 ? t('load.count', { done, total }) : '';
 }
@@ -215,12 +227,25 @@ async function useVolume(vol: Volume) {
   syncWLInputs();
   show('views');
   setLayout(layout);
+  // шаги загрузки остаются поверх, пока собирается 3D и находятся зубы
+  const over = $('loading');
+  over.hidden = false;
+  over.classList.add('over');
+  loadStep('build');
   // аксиальный срез — на уровне зубов, если это демо
   if (phantom) v.setCursor([v.cursor[0], v.cursor[1], 33]);
   computeTeethInfo(vol);
   clearSelection();
-  await prepare3D();
+  try {
+    await prepare3D();
+    $$('#loadSteps li').forEach((li) => (li.dataset.state = 'done'));
+  } finally {
+    over.hidden = true;
+    over.classList.remove('over');
+  }
   setJaw('both');
+  // один заметный момент: модель поворачивается к человеку
+  if (renderer.ok && layout === '3d' && !reduceMotion()) renderer.intro();
   renderChart();
   // новичку — экскурсия; кто уже видел (или пропустил), тому не показываем
   wiz = null;
@@ -291,7 +316,7 @@ function syncCompare() {
   if (!cmp) return;
   const r = cmp.r;
   r.setJaw(jaw === 'both' ? 0 : jaw === 'upper' ? 1 : 2, cmp.zOcc);
-  r.setGlass(Number(glassIn.value) / 100);
+  r.setGlass(glassVal());
   r.setSee(renderer.see);
   if (r.mouthOpen !== renderer.mouthOpen) r.setOpen(renderer.mouthOpen, reduceMotion());
   const tooth = selActive && selFdi && r.labeled ? cmp.teeth.get(selFdi) : undefined;
@@ -371,11 +396,16 @@ $('tourAgain').onclick = runTour;
 async function prepare3D() {
   if (!v.vol || !renderer.ok) return;
   const q = $('q3d');
-  await renderer.setVolume(v.vol, quality, (f) => { q.textContent = f < 1 ? t('3d.preparing', { p: Math.round(f * 100) }) : ''; });
+  await renderer.setVolume(v.vol, quality, (f) => {
+    q.textContent = f < 1 ? t('3d.preparing', { p: Math.round(f * 100) }) : '';
+    $<HTMLElement>('loadBar').style.width = `${Math.round(f * 100)}%`;
+  });
   renderer.setWindow(v.wl.center, v.wl.width);
+  loadStep('teeth');
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   if (phantom) zOcc = 35;
   else if (!v.vol.labels) zOcc = estimateOcclusal(v.vol, renderer.toothThr);
-  renderer.setGlass(Number(glassIn.value) / 100);
+  renderer.setGlass(glassVal());
   syncIso();
   applyClip();
   setHinge();
@@ -666,7 +696,7 @@ isoIn.addEventListener('input', () => {
 });
 $<HTMLInputElement>('optSee').addEventListener('change', (e) => setSee((e.target as HTMLInputElement).checked));
 const glassIn = $<HTMLInputElement>('glassVal');
-glassIn.addEventListener('input', () => { renderer.setGlass(Number(glassIn.value) / 100); syncCompare(); });
+glassIn.addEventListener('input', () => { renderer.setGlass(glassVal()); syncCompare(); });
 $$('#jaw3d button').forEach((b) => (b.onclick = () => setJaw(b.dataset.jaw as typeof jaw)));
 $$('#views3d button').forEach((b) => (b.onclick = () => { renderer.view(b.dataset.v as 'front'); }));
 const clipInputs = $$<HTMLInputElement>('[data-clip]');
@@ -1257,6 +1287,8 @@ let simple = (() => { try { return localStorage.getItem(MODE_KEY) !== 'full'; } 
 let flown = false; // камера подлетела к зубу — при снятии выбора отлетает обратно
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Прозрачность кости: в простом виде бледнее, чтобы главными были зубы */
+function glassVal() { return (Number(glassIn.value) / 100) * (simple ? 0.5 : 1); }
 function applyMode() {
   if (!renderer.ok) simple = false; // без WebGL простой режим не имеет смысла
   const on = simple;
@@ -1286,6 +1318,7 @@ function applyMode() {
       openTab(layout === '3d' ? 'teeth' : 'study');
     }
   }
+  if (renderer.ok && v.vol) renderer.setGlass(glassVal());
   labelKey = '';
   updateLabels();
   renderSimple();
@@ -1496,6 +1529,7 @@ function focusWizard() {
 }
 function wizGo(step: WizStep) {
   if (!wiz) return;
+  if (renderer.labeled && !selActive) renderer.setSelId(0);
   wiz.step = step;
   renderSimple();
   focusWizard();
@@ -1605,6 +1639,12 @@ function wizHead(title: string, hint = '') {
     ${title ? `<h2 class="s-title">${title}</h2>` : ''}${hint ? `<p class="w-hint">${hint}</p>` : ''}`;
 }
 
+const archStatus = (fdi: number) => { const n = v.notes.get(fdi); return n && !isPin(n) ? n.status : undefined; };
+/** «Первый моляр, внизу справа — «шестёрка»» */
+function archName(fdi: number) {
+  const nick = t(`tn.nick.${fdi % 10}`);
+  return `${toothPlain(fdi)}${nick ? ` — «${nick}»` : ''}`;
+}
 function renderWizard() {
   const w = wiz!, el = $('sWiz');
   let html = '';
@@ -1613,18 +1653,19 @@ function renderWizard() {
       <button type="button" data-jaw="up">${ARCH_UP}<b>${t('w.upper')}</b></button>
       <button type="button" data-jaw="down">${ARCH_DOWN}<b>${t('w.lower')}</b></button></div>`;
   } else if (w.step === 'side') {
-    const opt = (z: Zone, name: string, sub: string) => `<button type="button" data-zone="${z}"><b>${t(name)}</b><small>${t(sub)}</small></button>`;
-    html = wizHead(t('w.side'), t('w.sideHint')) + `<div class="w-opts w-list">${opt('r', 'w.right', 'w.backSub')}${opt('f', 'w.front', 'w.frontSub')}${opt('l', 'w.left', 'w.backSub')}</div>`;
+    // схема дуги: сторона выбирается пальцем, подписи — как на модели спереди
+    html = wizHead(t('w.side'), t('w.sideHint')) + `<div class="arch-wrap">${archSvg({
+      upper: w.upper, mode: 'zones', status: archStatus,
+      sides: { r: t('w.right'), f: t('w.front'), l: t('w.left') },
+    })}</div><p class="arch-note">${t('w.mirror')}</p>`;
   } else if (w.step === 'tooth') {
-    const list = zoneTeeth(w.upper, w.zone);
-    html = wizHead(t('w.tooth'), t('w.toothHint')) + `<div class="w-opts w-list w-teeth">${list.map((fdi) => {
-      const absent = renderer.labeled && !teethInfo.has(fdi) && !w.assign;
-      const side = w.zone === 'f' ? t([1, 4].includes(Math.floor(fdi / 10)) ? 'tn.side.r' : 'tn.side.l') : '';
-      const nick = t(`tn.nick.${fdi % 10}`);
-      const meta = [side, nick ? `«${nick}»` : '', `${t('teeth.tooth').toLowerCase()} ${fdi}`].filter(Boolean).join(' · ');
-      const st = v.notes.get(fdi);
-      return `<button type="button" data-fdi="${fdi}" ${absent ? 'disabled' : ''}><b>${toothKind(fdi)}</b><small>${meta}${absent ? ` — ${t('t3.notOnScan')}` : ''}</small>${st && !isPin(st) ? `<i class="sw" data-status="${st.status}" title="${t(`ts.${st.status}`)}"></i>` : ''}</button>`;
-    }).join('')}</div>` + (w.assign ? '' : `<button type="button" class="btn btn-link btn-sm w-unsure" data-act="unsure">${t('w.notSure')}</button>`);
+    html = wizHead(t('w.tooth'), t('w.toothHint')) + `<div class="arch-wrap">${archSvg({
+      upper: w.upper, mode: 'teeth', zone: w.zone, status: archStatus,
+      absent: (fdi) => renderer.labeled && !teethInfo.has(fdi) && !w.assign,
+      label: (fdi) => archName(fdi),
+      sides: { r: t('w.right'), f: '', l: t('w.left') },
+    })}</div><p class="arch-cap" id="archCap" aria-live="polite">${t('w.archCap')}</p>`
+      + (w.assign ? '' : `<button type="button" class="btn btn-link btn-sm w-unsure" data-act="unsure">${t('w.notSure')}</button>`);
   } else if (w.step === 'pick') {
     html = wizHead(t('w.notSureToast'), t('w.pickHint')) + `<div class="w-pick" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M19 27V12.5a3.5 3.5 0 0 1 7 0V24l8.2 1.6a4 4 0 0 1 3.2 4.6L35.6 40H20.5L13 31.5a3.2 3.2 0 0 1 4.7-4.3z"/></svg></div>
       <button type="button" class="btn btn-ghost w-unsure" data-act="back">${t('w.pickList')}</button>`;
@@ -1647,7 +1688,24 @@ function renderWizard() {
   $$('[data-act="close"]', el).forEach((b) => (b.onclick = () => { if (wiz?.step === 'done') { wiz = null; setJaw('both', { view: false }); clearSelection(); } else closeWizard(); }));
   $$('[data-jaw]', el).forEach((b) => (b.onclick = () => wizPickJaw(b.dataset.jaw === 'up')));
   $$('[data-zone]', el).forEach((b) => (b.onclick = () => wizPickZone(b.dataset.zone as Zone)));
-  $$('[data-fdi]', el).forEach((b) => (b.onclick = () => wizPickTooth(Number(b.dataset.fdi))));
+  $$('[data-fdi]:not(.absent)', el).forEach((b) => (b.onclick = () => wizPickTooth(Number(b.dataset.fdi))));
+  // зубы и стороны на схеме — элементы SVG: Enter и пробел нажимают их, наведение показывает зуб на модели
+  el.onkeydown = (e) => {
+    const g = (e.target as Element).closest?.('[role="button"]') as HTMLElement | null;
+    if (g && g.tagName !== 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  };
+  const cap = el.querySelector<HTMLElement>('#archCap');
+  const hover = (fdi: number) => {
+    if (cap) cap.textContent = fdi ? archName(fdi) : t('w.archCap');
+    if (renderer.labeled && !selActive) renderer.setSelId(fdi);
+  };
+  $$('.arch .tooth[role="button"]', el).forEach((g) => {
+    const fdi = Number(g.dataset.fdi);
+    g.onpointerenter = () => hover(fdi);
+    g.onpointerleave = () => hover(0);
+    g.onfocus = () => hover(fdi);
+    g.onblur = () => hover(0);
+  });
   $$('[data-act="unsure"]', el).forEach((b) => (b.onclick = () => wizGo('pick')));
   $$('[data-act="report"]', el).forEach((b) => (b.onclick = () => openReport()));
   $$('[data-act="again"]', el).forEach((b) => (b.onclick = () => startWizard()));

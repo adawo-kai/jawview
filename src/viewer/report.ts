@@ -2,6 +2,7 @@
 import type { Viewer } from './core';
 import { t, lang } from '../shared/i18n';
 import type { Clinic } from '../shared/clinic';
+import { archSvg } from './archchart';
 
 // «Первый моляр, внизу справа»: пациенту понятнее, чем номер
 const toothName = (fdi: number) => { const k = t(`fdiN.${fdi % 10}`); return `${k.charAt(0).toUpperCase()}${k.slice(1)}, ${t(`tn.where.${Math.floor(fdi / 10)}`)}`; };
@@ -39,17 +40,24 @@ export function buildReport(
   const noteRow = (n: (typeof notes)[number]) =>
     `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p><span class="r-tn">${esc(toothName(n.fdi))}</span>${n.sym?.length ? ` — ${esc(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${esc(n.text.trim())}` : ''}${seen.get(n.fdi)?.length ? `<small class="r-seen">${t('report.seen')}: ${seen.get(n.fdi)!.map((k) => t(`f.${k}.s`)).join(', ')}</small>` : ''}</p></li>`;
 
-  const UP = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
-  const LO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
-  const cell = (f: number) => { const n = notes.find((x) => x.fdi === f); return `<span class="rc ${n ? `has st-${n.status}` : ''}">${f}</span>`; };
+  // зубная формула картинкой: верхняя дуга передними вниз, нижняя — передними вверх, цвет — отметка
+  const status = (fdi: number) => notes.find((x) => x.fdi === fdi)?.status;
+  const sides = { r: t('report.right'), f: '', l: t('report.left') };
+  const arches = `<div class="r-arches">
+      <figure>${archSvg({ upper: true, mode: 'static', numbers: true, status, sides })}<figcaption>${t('report.upperJaw')}</figcaption></figure>
+      <figure>${archSvg({ upper: false, mode: 'static', numbers: true, flip: true, status })}<figcaption>${t('report.lowerJaw')}</figcaption></figure>
+    </div>`;
+  const used = ['pain', 'question', 'treated', 'planned', 'missing', 'note'].filter((k) => notes.some((n) => n.status === k));
+  const legend = used.length ? `<ul class="r-legend">${used.map((k) => `<li><i class="st-${k}"></i>${t(`ts.${k}`)}</li>`).join('')}</ul>` : '';
 
   return `
   <header class="r-head">
-    <div class="r-brand"><svg viewBox="0 0 40 40"><use href="#tunduk"/></svg><span>${t('brand')}</span></div>
+    <div class="r-brand"><span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span></div>
     ${clinic ? `<div class="r-clinic">${clinic.logo ? `<img src="${clinic.logo}" alt=""/>` : ''}<div><b>${esc(clinic.name)}</b>${clinic.contact ? `<span>${esc(clinic.contact)}</span>` : ''}</div></div>` : ''}
     <div class="r-title">
       <h1>${t('report.title')}</h1>
       <p>${t('report.made')} ${today}</p>
+      <p class="r-for">${t('report.for')}</p>
     </div>
   </header>
   <section class="r-meta">
@@ -72,7 +80,7 @@ export function buildReport(
   ${questions.length ? `<section class="r-block"><h2>${t('report.questions')}</h2><ul class="r-notes">${questions.map(noteRow).join('')}</ul></section>` : ''}
   <section class="r-block">
     <h2>${t('report.chart')}</h2>
-    <div class="r-chart"><div>${UP.map(cell).join('')}</div><div>${LO.map(cell).join('')}</div></div>
+    <div class="r-chartrow">${arches}${legend}</div>
     ${others.length ? `<ul class="r-notes">${others.map(noteRow).join('')}</ul>` : notes.length ? '' : `<p class="r-empty">${t('report.noNotes')}</p>`}
   </section>
   ${measures ? `<section class="r-block"><h2>${t('side.measure')}</h2><table class="r-table"><tbody>${measures}</tbody></table></section>` : ''}
