@@ -1,0 +1,11 @@
+# на Vercel нужны только исходники сборки: тестовые снимки, скриншоты и скрипты подготовки не нужны
+testdata
+samples-src
+docs
+tests
+dist
+.playwright-mcp
+*.log
+TZ.md
+.env*
+.vercel
