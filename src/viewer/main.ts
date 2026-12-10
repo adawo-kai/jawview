@@ -15,6 +15,7 @@ import { wlPreset, type Plane, type Volume, type WLPreset } from './volume';
 import { buildReport } from './report';
 import { analyzeTooth, estimateOcclusal, type ToothRegion, type V3 } from './teeth3d';
 import { autoNumber, autoThreshold, isUpperFdi } from './autonum';
+import { regionFromLabels, toothFindings, type Finding } from './findings';
 import { startTour, tourSeen, type TourStep } from './tour';
 import { readClinic } from '../shared/clinic';
 import { initPwa } from '../shared/pwa';
@@ -709,6 +710,7 @@ let selFdi = 0; // выбранный номер FDI (0 — номер неиз�
 let selActive = false; // есть ли выбранный зуб
 let selRegion: ToothRegion | null = null; // область зуба на снимке без разметки
 let selPoint: V3 | null = null;
+let selFind: Finding[] | null = null; // «что видно на снимке» у выбранного зуба (null — не знаем)
 let assignFdi = 0; // ждём клика по 3D, чтобы отметить этот зуб на снимке
 let jaw: 'both' | 'upper' | 'lower' = 'both';
 let showLabels = true;
@@ -719,7 +721,7 @@ let autoOff = false; // человек убрал авто-номера
 let autoFailed = { upper: false, lower: false };
 let renumber = false; // ждём правильный номер на схеме для выбранного зуба
 /** Отметка без статуса и текста — просто «этот зуб такой-то»: в списке и отчёте не нужна */
-const isPin = (n: ToothNote) => n.status === 'note' && !n.text.trim();
+const isPin = (n: ToothNote) => n.status === 'note' && !n.text.trim() && !n.sym?.length;
 const isAuto = (fdi: number) => autoTeeth.has(fdi) && !v.notes.get(fdi)?.pos;
 let autoVol: Volume | null = null; // объём, для которого 3D готово и известна плоскость смыкания
 const autoAllowed = () => !!v.vol && v.vol === autoVol && renderer.ok && !renderer.labeled && !phantom && !v.vol.meta.synthetic;
@@ -844,6 +846,7 @@ function selectTooth(fdi: number, opts: { point?: V3; from3d?: boolean; fly?: bo
       if (fdi && !renderer.labeled) assignFdi = fdi; // номер есть, места на снимке нет — ждём клика
     }
   }
+  selFind = computeFindings();
   if (selPoint) v.setCursor([...selPoint]);
   if (renderer.isolate) {
     if (selPoint) focusTooth(); else setIsolate(false);
@@ -871,6 +874,9 @@ function renderCard() {
   else if (isAuto(selFdi)) sub = t('t3.auto', { name: fdiName(selFdi) });
   else sub = t('t3.onScan', { name: fdiName(selFdi) });
   $('toothSub').textContent = sub;
+  const seen = $('toothSeen');
+  seen.hidden = !selFind;
+  if (selFind) { seen.innerHTML = findingsHtml(); bindInside(seen); }
   const canShow = !!selPoint;
   $<HTMLButtonElement>('tcIsolate').disabled = !canShow;
   $<HTMLButtonElement>('tcSlices').disabled = !canShow;
@@ -911,11 +917,13 @@ function setIsolate(on: boolean) {
   syncCompare();
 }
 function clearSelection() {
+  if (insideOn) { insideOn = false; setSee(false); }
   const wasIso = renderer.isolate;
   selActive = false;
   selFdi = 0;
   selRegion = null;
   selPoint = null;
+  selFind = null;
   assignFdi = 0;
   renumber = false;
   renderer.setSelection(null);
@@ -979,11 +987,12 @@ function updateLabels() {
   if (!on) return;
   const marked = (fdi: number) => { const n = v.notes.get(fdi); return !!n && !isPin(n); };
   const list = simple ? labelEntries().filter((x) => (selActive && x.fdi === selFdi) || marked(x.fdi)) : labelEntries();
-  const key = `${simple ? `${lang()}:${selFdi}` : ''}|` + list.map((x) => `${x.fdi}:${v.notes.get(x.fdi)?.status ?? ''}`).join(',');
+  const key = `${simple ? `${lang()}:${selFdi}` : ''}|${selActive ? (selFind ?? []).map((x) => x.kind).join('+') + lang() : ''}|` + list.map((x) => `${x.fdi}:${v.notes.get(x.fdi)?.status ?? ''}`).join(',');
   if (key !== labelKey) {
     labelKey = key;
     const sel = (fdi: number) => selActive && fdi === selFdi;
-    labelsEl.innerHTML = list.map((x) => `<button type="button" data-fdi="${x.fdi}" data-st="${v.notes.get(x.fdi)?.status ?? ''}" class="${simple ? (sel(x.fdi) ? 'name' : 'dot') : ''} ${isUpperFdi(x.fdi) ? 'up' : 'down'}">${simple ? (sel(x.fdi) ? escapeHtml(toothPlain(x.fdi)) : '') : x.fdi}</button>`).join('');
+    labelsEl.innerHTML = list.map((x) => `<button type="button" data-fdi="${x.fdi}" data-st="${v.notes.get(x.fdi)?.status ?? ''}" class="${simple ? (sel(x.fdi) ? 'name' : 'dot') : ''} ${isUpperFdi(x.fdi) ? 'up' : 'down'}">${simple ? (sel(x.fdi) ? escapeHtml(toothPlain(x.fdi)) : '') : x.fdi}</button>`).join('')
+      + (selActive ? (selFind ?? []).map((fd) => `<span class="callout" data-kind="${fd.kind}" hidden>${t(`f.${fd.kind}.s`)}</span>`).join('') : '');
     $$('button', labelsEl).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); selectTooth(Number(b.dataset.fdi)); }));
   }
   const vol = v.vol!;
@@ -1002,6 +1011,54 @@ function updateLabels() {
     b.title = `${t('teeth.tooth')} ${x.fdi}: ${fdiName(x.fdi)}`;
     if (pr) { b.style.left = `${pr.x}px`; b.style.top = `${pr.y}px`; }
   });
+  placeCallouts();
+}
+/** Выноски «пломба в канале?»: точка на месте находки, ярлык справа — не на названии зуба и не друг на друге */
+function placeCallouts() {
+  const cs = $$('.callout', labelsEl);
+  if (!cs.length) return;
+  const box = labelsEl.getBoundingClientRect();
+  const name = labelsEl.querySelector<HTMLElement>('button[aria-current="true"]:not(.hidden-behind)');
+  const nr = name ? name.getBoundingClientRect() : null;
+  let lastBottom = -Infinity;
+  cs.map((el, i) => {
+    const fd = selFind?.[i];
+    return { el, pr: fd && selActive ? renderer.project(fd.pos, 0) : null };
+  })
+    .sort((a, b) => (a.pr?.y ?? 0) - (b.pr?.y ?? 0))
+    .forEach(({ el, pr }) => {
+      el.hidden = !pr;
+      if (!pr) return;
+      const h = el.offsetHeight || 22;
+      let y = Math.max(pr.y, lastBottom + h / 2 + 4);
+      // узкий экран: название почти во всю ширину — ярлык под ним
+      const w0 = el.offsetWidth;
+      if (nr && box.top + y + h / 2 > nr.top - 2 && box.top + y - h / 2 < nr.bottom + 2
+        && nr.right + 8 + w0 > box.right - 6 && nr.left - 8 - w0 < box.left + 4) y = nr.bottom - box.top + h / 2 + 6;
+      let lead = 16;
+      if (nr) {
+        const top = box.top + y - h / 2, bot = top + h;
+        if (bot > nr.top - 2 && top < nr.bottom + 2 && box.left + pr.x + lead < nr.right + 8) lead = nr.right + 8 - box.left - pr.x;
+      }
+      lastBottom = y + h / 2;
+      const w = el.offsetWidth;
+      let x = pr.x + lead, ox = 0; // ox — от какого края ярлыка идёт линия: 0 — левый, w — правый
+      if (x + w > box.width - 6) {
+        // справа не помещается (телефон) — ярлык слева от точки и от названия
+        const right = Math.min(pr.x - 16, nr && box.top + y + h / 2 > nr.top - 2 && box.top + y - h / 2 < nr.bottom + 2 ? nr.left - box.left - 8 : Infinity);
+        x = Math.max(4, right - w);
+        ox = w;
+      }
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      // линия от точки находки к ярлыку
+      const dx = pr.x - (x + ox), dy = pr.y - y;
+      el.style.setProperty('--ox', `${ox}px`);
+      el.style.setProperty('--dx', `${dx}px`);
+      el.style.setProperty('--dy', `${dy}px`);
+      el.style.setProperty('--len', `${Math.hypot(dx, dy)}px`);
+      el.style.setProperty('--ang', `${Math.atan2(dy, dx)}rad`);
+    });
 }
 renderer.onFrame = () => { updateLabels(); syncCam(); };
 v.on('notes', () => { labelKey = ''; refreshAuto(true); renderChart(); updateLabels(); syncSimpleCard(); renderSimpleMarks(); });
@@ -1207,6 +1264,9 @@ function applyMode() {
   const r = $('reset3d').querySelector('span')!;
   r.dataset.i18n = on ? '3d.startOver' : '3d.reset';
   r.textContent = t(r.dataset.i18n);
+  const rl = $('reportBtn').querySelector<HTMLElement>('.long')!;
+  rl.dataset.i18n = on ? 's.doctor' : 'viewer.report';
+  rl.textContent = t(rl.dataset.i18n);
   $('hint3d').dataset.i18n = on ? '3d.howtoSimple' : '3d.howto';
   $('hint3d').textContent = t($('hint3d').dataset.i18n!);
   if (v.vol) {
@@ -1325,6 +1385,36 @@ function startOver() {
   flown = false;
   syncMouth();
   renderSimple();
+}
+
+// ---------- «Что видно на снимке» ----------
+let insideOn = false; // «Показать изнутри» включили из карточки — при снятии выбора выключаем
+function computeFindings(): Finding[] | null {
+  const vol = v.vol;
+  if (!vol || !selActive) return null;
+  const metal = anchors(vol).metal;
+  if (metal > vol.max) return null; // металл по яркости не отличить (нет HU и нет пометки) — молчим
+  const reg = renderer.labeled && selFdi ? regionFromLabels(vol, selFdi) : selRegion;
+  if (!reg) return null;
+  return toothFindings(vol, reg, metal, renderer.toothThr, renderer.labeled ? selFdi : 0);
+}
+function findingsHtml() {
+  const f = selFind ?? [];
+  const items = f.length ? f.map((x) => `<li data-kind="${x.kind}">${t(`f.${x.kind}`)}</li>`).join('') : `<li data-kind="none">${t('f.none')}</li>`;
+  return `<h4>${t('f.title')}</h4><ul class="seen-list">${items}</ul><p class="seen-note">${t('f.note')}</p>`
+    + (f.length && renderer.mode === 'teeth' ? `<button type="button" class="btn btn-ghost btn-sm" data-act="inside" aria-pressed="${renderer.see}">${t(renderer.see ? 'f.outside' : 'f.inside')}</button>` : '');
+}
+/** «Показать изнутри»: зуб один и полупрозрачный — металл внутри виден золотом */
+function bindInside(root: HTMLElement) {
+  root.querySelector<HTMLElement>('[data-act="inside"]')?.addEventListener('click', () => {
+    const on = !renderer.see;
+    insideOn = on;
+    setSee(on);
+    if (on !== renderer.isolate && selPoint) setIsolate(on);
+    if (!on) flyToSelected();
+    renderCard();
+    syncSimpleCard();
+  });
 }
 
 // ---------- Названия зубов простыми словами ----------
@@ -1550,6 +1640,7 @@ function renderSimpleCard() {
     <div class="s-card-head"><div><h3>${fdi ? escapeHtml(toothPlain(fdi)) : t('s.unknownTitle')}</h3>${fdi ? `<p class="s-sub">${escapeHtml(toothSub(fdi))}</p>` : ''}</div>${inWiz ? '' : `<button type="button" class="tc-x" data-act="close" title="${t('w.close')}" aria-label="${t('w.close')}">×</button>`}</div>
     ${inWiz ? `<button type="button" class="btn btn-link btn-sm s-wrong" data-act="wrong">${t('w.wrong')}</button>` : ''}
     ${fdi ? `<p class="s-desc">${t(`tn.desc.${descKey(fdi % 10)}`)}</p>` : ''}
+    ${selFind ? `<div class="s-seen">${findingsHtml()}</div>` : ''}
     ${hint ? `<p class="s-hint">${escapeHtml(hint)}</p>` : ''}
     ${!fdi && selPoint ? `<button type="button" class="btn btn-primary s-wide" data-act="assign">${t('s.unknownGo')}</button>` : ''}
     ${fdi ? `<h4>${t('s.what')}</h4><div class="s-status">${statuses}</div>
@@ -1564,11 +1655,12 @@ function renderSimpleCard() {
   el.querySelector<HTMLElement>('[data-act="close"]')?.addEventListener('click', clearSelection);
   el.querySelector<HTMLElement>('[data-act="assign"]')?.addEventListener('click', startAssign);
   el.querySelector<HTMLElement>('[data-act="wrong"]')?.addEventListener('click', wizWrongTooth);
+  bindInside(el);
   el.querySelector<HTMLElement>('[data-act="remove"]')?.addEventListener('click', () => {
     const n = v.notes.get(fdi);
     if (!n) return;
     // место зуба на снимке (по нему считаются номера) оставляем, убираем только отметку
-    if (n.pos && !renderer.labeled && !phantom) v.saveNote({ ...n, status: 'note', text: '', updated: Date.now() }, fdi);
+    if (n.pos && !renderer.labeled && !phantom) v.saveNote({ ...n, status: 'note', text: '', sym: [], updated: Date.now() }, fdi);
     else v.saveNote(null, fdi);
     toast(t('s.removed'));
   });
@@ -1591,33 +1683,31 @@ function syncSimpleCard() {
   const el = $('sCard');
   if (el.hidden || !selFdi) return;
   const n = v.notes.get(selFdi);
-  const parts = symParts(n?.text ?? '');
+  const sym = n?.sym ?? [];
   $$('[data-st]', el).forEach((b) => b.setAttribute('aria-pressed', String(!!n && !isPin(n) && n.status === b.dataset.st)));
-  $$('[data-sym]', el).forEach((b) => b.setAttribute('aria-pressed', String(parts.some((p) => p.toLowerCase() === t(`sym.${b.dataset.sym}`).toLowerCase()))));
+  $$('[data-sym]', el).forEach((b) => b.setAttribute('aria-pressed', String(sym.includes(b.dataset.sym!))));
+  const ins = el.querySelector('[data-act="inside"]');
+  if (ins) { ins.setAttribute('aria-pressed', String(renderer.see)); ins.textContent = t(renderer.see ? 'f.outside' : 'f.inside'); }
   const ta = el.querySelector<HTMLTextAreaElement>('#sText');
   if (ta && document.activeElement !== ta && ta.value !== (n?.text ?? '')) ta.value = n?.text ?? '';
   el.querySelector('[data-act="iso"]')?.setAttribute('aria-pressed', String(renderer.isolate));
   const rm = el.querySelector<HTMLElement>('[data-act="remove"]');
   if (rm) rm.hidden = !n || isPin(n);
 }
-const symParts = (text: string) => text.split(',').map((x) => x.trim()).filter(Boolean);
 function toggleSymptom(k: string) {
   if (!selFdi) return;
-  const ph = t(`sym.${k}`);
   const n = v.notes.get(selFdi);
-  const parts = symParts(n?.text ?? '');
-  const i = parts.findIndex((p) => p.toLowerCase() === ph.toLowerCase());
-  if (i >= 0) parts.splice(i, 1); else parts.push(ph);
- 
+  const sym = (n?.sym ?? []).filter((x) => x !== k);
+  if (sym.length === (n?.sym ?? []).length) sym.push(k);
   // симптом без статуса — значит, беспокоит
-  saveTooth({ text: parts.join(', '), ...(!n || isPin(n) ? { status: 'pain' as ToothStatus } : {}) });
+  saveTooth({ sym, ...(!n || isPin(n) ? { status: 'pain' as ToothStatus } : {}) });
 }
 
 function renderSimpleMarks() {
   if (!document.body.classList.contains('simple')) return;
   const marks = [...v.notes.values()].filter((n) => !isPin(n)).sort((a, b) => ST_ORDER.indexOf(a.status) - ST_ORDER.indexOf(b.status) || a.fdi - b.fdi);
   $('sMarks').hidden = !marks.length;
-  $('sMarksList').innerHTML = marks.map((n) => `<li><button type="button" data-fdi="${n.fdi}"><i class="sw" data-status="${n.status}"></i><span><b>${escapeHtml(toothPlain(n.fdi))}</b><small>${escapeHtml(t(`sts.${n.status}`))}${n.text.trim() ? ` — ${escapeHtml(n.text.trim())}` : ''}</small></span></button></li>`).join('');
+  $('sMarksList').innerHTML = marks.map((n) => `<li><button type="button" data-fdi="${n.fdi}"><i class="sw" data-status="${n.status}"></i><span><b>${escapeHtml(toothPlain(n.fdi))}</b><small>${escapeHtml(t(`sts.${n.status}`))}${n.sym?.length ? ` — ${escapeHtml(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${escapeHtml(n.text.trim())}` : ''}</small></span></button></li>`).join('');
   $$('#sMarksList button').forEach((b) => (b.onclick = () => selectTooth(Number(b.dataset.fdi))));
 }
 onLang(renderSimple);

@@ -18,6 +18,8 @@ export interface ToothNote {
   fdi: number;
   status: ToothStatus;
   text: string;
+  /** когда беспокоит: ключи sym.* («от холодного», «когда жую»…) */
+  sym?: string[];
   pos?: [number, number, number];
   updated: number;
 }

@@ -794,3 +794,19 @@ body.simple .topbar-right { margin-left: auto !important; }
   body.simple.has-volume .app { grid-template-rows: auto auto 1fr 50vh 30px; }
   .s-actions { position: static; margin: 14px 0 0; padding: 0; background: none; }
 }
+
+/* «Что видно на снимке» */
+.tc-seen, .s-seen { margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: rgba(120, 200, 220, .06); border: 1px solid rgba(120, 200, 220, .16); }
+.tc-seen h4, .s-seen h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.seen-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.seen-list li { position: relative; padding-left: 16px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.seen-list li::before { content: ''; position: absolute; left: 0; top: .5em; width: 8px; height: 8px; border-radius: 50%; background: #f2c14e; }
+.seen-list li[data-kind='none'] { color: var(--muted); }
+.seen-list li[data-kind='none']::before { background: #6b7d86; }
+.seen-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.tc-seen .btn, .s-seen .btn { margin-top: 10px; }
+.s-seen .btn[aria-pressed='true'], .tc-seen .btn[aria-pressed='true'] { border-color: #f2c14e; color: #f2c14e; }
+/* выноска на модели: «пломба в канале?» */
+.tooth-labels .callout { position: absolute; transform: translateY(-50%); padding: 3px 9px 3px 8px; border-radius: 999px; background: rgba(8, 14, 16, .88); border: 1px solid #f2c14e; color: #f6d27a; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; z-index: 2; }
+.tooth-labels .callout::before { content: ''; position: absolute; left: var(--ox, 0px); top: 50%; width: var(--len, 16px); border-top: 1px solid #f2c14e; transform-origin: 0 0; transform: rotate(var(--ang, 3.1416rad)); }
+.tooth-labels .callout::after { content: ''; position: absolute; left: calc(var(--ox, 0px) + var(--dx, -16px) - 3px); top: calc(50% - 3px + var(--dy, 0px)); width: 6px; height: 6px; border-radius: 50%; background: #f2c14e; }
