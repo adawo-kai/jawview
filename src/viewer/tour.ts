@@ -11,14 +11,14 @@ export interface TourStep {
 }
 
 const KEY = 'tish:tour:v1';
-export const tourSeen = () => {
-  try { return localStorage.getItem(KEY) === '1'; } catch { return true; }
+export const tourSeen = (key = KEY) => {
+  try { return localStorage.getItem(key) === '1'; } catch { return true; }
 };
-const markSeen = () => { try { localStorage.setItem(KEY, '1'); } catch { /* ignore */ } };
+const markSeen = (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } };
 
 let active: { close: () => void } | null = null;
 
-export function startTour(steps: TourStep[], onEnd?: () => void) {
+export function startTour(steps: TourStep[], onEnd?: () => void, key = KEY) {
   active?.close();
   const root = document.createElement('div');
   root.className = 'tour';
@@ -85,7 +85,7 @@ export function startTour(steps: TourStep[], onEnd?: () => void) {
   };
 
   const close = (done: boolean) => {
-    markSeen();
+    markSeen(key);
     removeEventListener('resize', place);
     removeEventListener('keydown', onKey, true);
     clearInterval(timer);

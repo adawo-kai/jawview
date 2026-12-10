@@ -46,6 +46,9 @@ uniform vec3 uSelC;      // выбранный зуб (координаты бо
 uniform vec3 uSelA;
 uniform vec4 uSelR;      // r, t0, t1, on
 uniform float uIsolate;
+uniform float uOpen;     // «открыть рот»: угол поворота нижней челюсти, рад
+uniform vec2 uHinge;     // ось поворота (у суставов): y, z в координатах бокса
+uniform float uFade;     // выбран зуб: остальные приглушены (0..1)
 out vec4 fragColor;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
@@ -57,13 +60,35 @@ vec2 hitBox(vec3 ro, vec3 rd, vec3 bmin, vec3 bmax){
   vec3 tmin = min(t0, t1), tmax = max(t0, t1);
   return vec2(max(max(tmin.x, tmin.y), tmin.z), min(min(tmax.x, tmax.y), tmax.z));
 }
-float sampleV(vec3 p){ return texture(uVol, p / uSize + 0.5).r; }
+float rawId(vec3 q){ return floor(texture(uIds, q / uSize + 0.5).r * 255.0 + 0.5); }
+// Верхняя (неподвижная) часть: по разметке зуба, иначе — выше плоскости смыкания
+bool upperAt(vec3 q){
+  if (uHasLab > 0.5) { float id = rawId(q); if (id > 0.5 && id < 100.0) return id < 30.0; }
+  return q.z >= uJawZ;
+}
+// «Открыть рот»: точка снимка для точки на экране. Нижняя челюсть повёрнута вокруг оси у суставов.
+// w: 0 — пусто (щель между челюстями), 1 — верхняя часть, 2 — нижняя челюсть
+vec4 S(vec3 p){
+  if (uOpen <= 0.0) return vec4(p, 1.0);
+  if (upperAt(p)) return vec4(p, 1.0);
+  float c = cos(uOpen), s = sin(uOpen);
+  vec2 d = p.yz - uHinge;
+  vec3 q = vec3(p.x, uHinge + vec2(d.x * c + d.y * s, -d.x * s + d.y * c));
+  if (any(greaterThan(abs(q), uSize * 0.5)) || upperAt(q)) return vec4(p, 0.0);
+  return vec4(q, 2.0);
+}
+float sampleQ(vec3 q){ return texture(uVol, q / uSize + 0.5).r; }
+float sampleV(vec3 p){ vec4 s = S(p); return s.w > 0.5 ? sampleQ(s.xyz) : 0.0; }
 vec3 grad(vec3 p){
-  vec3 tc = p / uSize + 0.5;
-  return vec3(
+  vec4 s = S(p);
+  if (s.w < 0.5) return vec3(0.0);
+  vec3 tc = s.xyz / uSize + 0.5;
+  vec3 g = vec3(
     texture(uVol, tc + vec3(uTexel.x,0,0)).r - texture(uVol, tc - vec3(uTexel.x,0,0)).r,
     texture(uVol, tc + vec3(0,uTexel.y,0)).r - texture(uVol, tc - vec3(0,uTexel.y,0)).r,
     texture(uVol, tc + vec3(0,0,uTexel.z)).r - texture(uVol, tc - vec3(0,0,uTexel.z)).r);
+  if (s.w > 1.5) { float c = cos(uOpen), sn = sin(uOpen); g.yz = vec2(g.y * c - g.z * sn, g.y * sn + g.z * c); }
+  return g;
 }
 vec3 shade(vec3 base, vec3 n, vec3 v){
   vec3 l = normalize(v + vec3(0.25, 0.0, 0.35));
@@ -74,19 +99,24 @@ vec3 shade(vec3 base, vec3 n, vec3 v){
   return base * (0.28 + 0.72 * diff) + vec3(spec * 0.35) + base * rim * 0.18;
 }
 
-float selMask(vec3 p){
+float selMaskQ(vec3 p){
   vec3 d = p - uSelC;
   float t = dot(d, uSelA);
   vec3 q = d - uSelA * t;
   float r = uSelR.x * (1.0 - 0.25 * smoothstep(uSelR.y + 0.4 * (uSelR.z - uSelR.y), uSelR.z, t));
   return (t >= uSelR.y && t <= uSelR.z && dot(q, q) <= r * r) ? 1.0 : 0.0;
 }
-float toothId(vec3 p){ return floor(texture(uIds, p / uSize + 0.5).r * 255.0 + 0.5); }
-bool jawHidden(vec3 p){ return uJaw > 0.5 && (uJaw < 1.5 ? p.z < uJawZ : p.z > uJawZ); }
-float toothF(vec3 p, bool isol){
+float selMask(vec3 p){ vec4 s = S(p); return s.w > 0.5 ? selMaskQ(s.xyz) : 0.0; }
+float toothId(vec3 p){ vec4 s = S(p); return s.w > 0.5 ? rawId(s.xyz) : 0.0; }
+bool jawHiddenQ(vec3 q){ return uJaw > 0.5 && (uJaw < 1.5 ? q.z < uJawZ : q.z > uJawZ); }
+bool jawHidden(vec3 p){ return jawHiddenQ(S(p).xyz); }
+float toothF(vec3 p0, bool isol){
+  vec4 s = S(p0);
+  if (s.w < 0.5) return 0.0;
+  vec3 p = s.xyz;
   if (uHasLab > 0.5) {
     float m = texture(uMask, p / uSize + 0.5).r;
-    float id = toothId(p);
+    float id = rawId(p);
     if (isol && abs(id - uSelId) > 0.5) m = 0.0;
     if (uJaw > 0.5) {
       float q = floor(id / 10.0);
@@ -95,8 +125,8 @@ float toothF(vec3 p, bool isol){
     }
     return m;
   }
-  if (jawHidden(p)) return 0.0;
-  return sampleV(p) * (isol ? selMask(p) : 1.0);
+  if (jawHiddenQ(p)) return 0.0;
+  return sampleQ(p) * (isol ? selMaskQ(p) : 1.0);
 }
 // Зуб или металл. В разметке коронки и мосты часто не входят в маску зуба —
 // металл всё равно показываем непрозрачным (золотом), как в режиме без разметки.
@@ -119,6 +149,8 @@ void main(){
   vec3 half_ = uSize * 0.5;
   vec3 bmin = -half_ + uClipMin * uSize;
   vec3 bmax = -half_ + uClipMax * uSize;
+  // открытый рот: нижняя челюсть опускается ниже исходного бокса
+  if (uOpen > 0.0) bmin.z -= 1.1 * sin(uOpen);
   vec2 t = hitBox(ro, rd, bmin, bmax);
   if (t.x >= t.y || t.y < 0.0) { fragColor = vec4(0.0); return; }
   t.x = max(t.x, 0.0);
@@ -129,6 +161,8 @@ void main(){
     // Зубы: непрозрачные (или полупрозрачные в «просвете»), кость — стекло
     vec4 acc = vec4(0.0);
     bool isol = uIsolate > 0.5;
+    bool fadeOn = !isol && uFade > 0.001 && (uHasLab > 0.5 ? uSelId > 0.5 : uSelR.w > 0.5);
+    float glass = uGlass * (fadeOn ? 1.0 - 0.88 * uFade : 1.0);
     bool prevIn = false;
     float sPrev = t.x + jitter;
     for (float s = t.x + jitter; s < t.y; s += uStep) {
@@ -168,16 +202,18 @@ void main(){
         if (inner >= uMetal) al = 1.0;
         else if (uSee > 0.5) { al = inT ? 0.3 : 0.16; col = mix(col, vec3(0.97, 0.95, 0.9), 0.45) * 1.15; }
         else al = inT ? 1.0 : 0.0;
+        // выбран зуб: остальные темнее и полупрозрачны, выбранный виден сквозь них
+        if (fadeOn && hl < 0.5) { col = mix(col, col * 0.6 + vec3(0.03, 0.06, 0.07), uFade); al *= 1.0 - 0.5 * uFade; }
         acc.rgb += (1.0 - acc.a) * al * col;
         acc.a += (1.0 - acc.a) * al;
         if (acc.a > 0.97) break;
-      } else if (!inT && !isol && uGlass > 0.0 && v > uBoneLo && v < uEnamel && !jawHidden(p) && (uHasLab < 0.5 || toothId(p) != 250.0)) { // ярче эмали вне зуба — металл и его лучи-артефакты, не кость
+      } else if (!inT && !isol && glass > 0.0 && v > uBoneLo && v < uEnamel && !jawHidden(p) && (uHasLab < 0.5 || toothId(p) != 250.0)) { // ярче эмали вне зуба — металл и его лучи-артефакты, не кость
         vec3 g = grad(p);
         float gl = length(g);
         if (gl > 0.006) {
           vec3 n = g / gl;
           float fres = pow(1.0 - abs(dot(n, view)), 2.2);
-          float a0 = clamp(gl * 6.0, 0.0, 1.0) * (0.035 + 0.5 * fres) * uGlass;
+          float a0 = clamp(gl * 6.0, 0.0, 1.0) * (0.035 + 0.5 * fres) * glass;
           float a = 1.0 - pow(1.0 - a0, uStep / uRefStep);
           vec3 col = mix(vec3(0.30, 0.45, 0.52), vec3(0.72, 0.88, 0.95), fres);
           acc.rgb += (1.0 - acc.a) * a * col;
@@ -428,7 +464,14 @@ export class VolumeRenderer {
   autoRotate = false;
   /** центр вращения (координаты бокса) и плавный переход к нему */
   target: V3 = [0, 0, 0];
-  private goal: { target: V3; dist: number } | null = null;
+  private goal: { target: V3; dist: number; yaw?: number; pitch?: number } | null = null;
+  /** «Открыть рот»: текущий угол нижней челюсти (рад) и к какому идём */
+  open = 0;
+  private openGoal = 0;
+  /** ось поворота нижней челюсти, мм: [y, z] */
+  hinge: [number, number] = [0, 0];
+  /** приглушение остальных зубов при выбранном: текущее значение 0..1 */
+  private fade = 0;
   renderScale = 1;
   private interacting = 0;
   private dirty = true;
@@ -476,7 +519,7 @@ export class VolumeRenderer {
     gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
-    for (const n of ['uVol', 'uTF', 'uInvVP', 'uRes', 'uSize', 'uClipMin', 'uClipMax', 'uTexel', 'uMode', 'uStep', 'uIso', 'uMetal', 'uWin', 'uRefStep', 'uTooth', 'uBoneLo', 'uEnamel', 'uSee', 'uGlass', 'uSelC', 'uSelA', 'uSelR', 'uIsolate', 'uMask', 'uIds', 'uHasLab', 'uSelId', 'uJaw', 'uJawZ']) {
+    for (const n of ['uVol', 'uTF', 'uInvVP', 'uRes', 'uSize', 'uClipMin', 'uClipMax', 'uTexel', 'uMode', 'uStep', 'uIso', 'uMetal', 'uWin', 'uRefStep', 'uTooth', 'uBoneLo', 'uEnamel', 'uSee', 'uGlass', 'uSelC', 'uSelA', 'uSelR', 'uIsolate', 'uMask', 'uIds', 'uHasLab', 'uSelId', 'uJaw', 'uJawZ', 'uOpen', 'uHinge', 'uFade']) {
       this.u[n] = gl.getUniformLocation(p, n);
     }
     return p;
@@ -530,6 +573,8 @@ export class VolumeRenderer {
     const m = Math.max(...phys);
     this.size = [phys[0] / m, phys[1] / m, phys[2] / m];
     this.phys = phys;
+    this.open = this.openGoal = 0;
+    this.hinge = [phys[1] * 0.85, phys[2] * 0.75];
     // по разметке зуб уже известен; порог нужен только для оттенка дентина
     this.toothThr = this.hasLab ? a0.dentin - (a0.enamel - a0.dentin) * 0.8 : a0.cortical + (a0.dentin - a0.cortical) * 0.55;
     const a = anchors(v);
@@ -638,7 +683,7 @@ export class VolumeRenderer {
   }
 
   setPreset(p: TFPreset) { this.preset = p; this.updateTF(); }
-  setMode(m: Mode3D) { this.mode = m; this.invalidate(); }
+  setMode(m: Mode3D) { this.mode = m; if (m !== 'teeth') this.open = this.openGoal = 0; this.invalidate(); }
   setIso(v: number) { this.iso = v; this.invalidate(); }
   setWindow(center: number, width: number) { this.win = { center, width }; if (this.mode === 'mip') this.invalidate(); }
   setClip(c: Clip) { this.clip = c; this.invalidate(); }
@@ -681,6 +726,7 @@ export class VolumeRenderer {
     if (!v) return null;
     const bmin: V3 = [0, 1, 2].map((i) => this.clip.min[i] * this.phys[i]) as V3;
     const bmax: V3 = [0, 1, 2].map((i) => this.clip.max[i] * this.phys[i]) as V3;
+    if (this.open > 0) bmin[2] -= 1.1 * Math.sin(this.open) * Math.max(...this.phys);
     let t0 = 0, t1 = maxT;
     for (let i = 0; i < 3; i++) {
       const inv = 1 / (rd[i] || 1e-9);
@@ -692,7 +738,8 @@ export class VolumeRenderer {
     const step = Math.min(...v.spacing) * 0.6;
     const [nx, ny, nz] = v.dims;
     for (let t = t0; t <= t1; t += step) {
-      const p: V3 = [ro[0] + rd[0] * t, ro[1] + rd[1] * t, ro[2] + rd[2] * t];
+      const p = this.source([ro[0] + rd[0] * t, ro[1] + rd[1] * t, ro[2] + rd[2] * t]);
+      if (!p) continue;
       const i = Math.floor(p[0] / v.spacing[0]), j = Math.floor(p[1] / v.spacing[1]), k = Math.floor(p[2] / v.spacing[2]);
       if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz) continue;
       const q = i + nx * (j + ny * k);
@@ -722,6 +769,7 @@ export class VolumeRenderer {
   /** Проекция точки (мм) на экран и признак видимости (не закрыта другим зубом) */
   project(p: V3, id = 0): { x: number; y: number; visible: boolean } | null {
     if (!this.lastVP) return null;
+    p = this.shown(p, id);
     const b = this.toBox(p);
     const m = this.lastVP;
     const X = m[0] * b[0] + m[4] * b[1] + m[8] * b[2] + m[12];
@@ -740,6 +788,7 @@ export class VolumeRenderer {
   get range() { return { lo: this.lo, hi: this.hi }; }
 
   orbit(dx: number, dy: number) {
+    if (this.goal) { delete this.goal.yaw; delete this.goal.pitch; }
     this.yaw += dx * 0.008;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch + dy * 0.008));
     this.poke();
@@ -747,8 +796,60 @@ export class VolumeRenderer {
   zoom(f: number) { this.goal = null; this.dist = Math.max(0.35, Math.min(6, this.dist * f)); this.poke(); }
   /** Плавно навести камеру на точку (мм) или вернуть к центру */
   focus(p: V3 | null, dist?: number) {
-    this.goal = { target: p ? this.toBox(p) : [0, 0, 0], dist: dist ?? this.dist };
+    this.goal = { target: p ? this.toBox(this.shown(p)) : [0, 0, 0], dist: dist ?? this.dist };
     this.invalidate();
+  }
+  /**
+   * Подлететь к точке (мм): камера смотрит на неё с направления dir (в плоскости xy, наружу от дуги)
+   * и чуть сверху или снизу. instant — без анимации (если человек отключил движение в системе).
+   */
+  flyTo(p: V3, dist: number, dir: [number, number], pitch: number, instant = false) {
+    const yaw = Math.atan2(dir[0], -dir[1]);
+    const g = { target: this.toBox(this.shown(p)), dist, yaw, pitch };
+    this.autoRotate = false;
+    if (instant) { this.target = g.target; this.dist = dist; this.yaw = yaw; this.pitch = pitch; this.goal = null; this.invalidate(); return; }
+    this.goal = g;
+    this.invalidate();
+  }
+  /** Открыть или закрыть рот (плавно) */
+  setOpen(on: boolean, instant = false) {
+    this.openGoal = on ? 0.3 : 0;
+    if (instant) this.open = this.openGoal;
+    this.invalidate();
+  }
+  get mouthOpen() { return this.openGoal > 0; }
+  /** Ось поворота нижней челюсти (мм) — у височно-нижнечелюстных суставов, за последними зубами и выше них */
+  setHinge(y: number, z: number) { this.hinge = [y, z]; this.invalidate(); }
+
+  /** Верхняя (неподвижная) часть в точке снимка: по разметке, иначе выше плоскости смыкания */
+  private upperAt(p: V3): boolean {
+    const v = this.vol!;
+    if (this.hasLab && v.labels) {
+      const i = Math.floor(p[0] / v.spacing[0]), j = Math.floor(p[1] / v.spacing[1]), k = Math.floor(p[2] / v.spacing[2]);
+      const [nx, ny, nz] = v.dims;
+      if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz) {
+        const l = v.labels[i + nx * (j + ny * k)];
+        if (l) return l < 30;
+      }
+    }
+    return p[2] >= this.jawZ;
+  }
+  /** Точка снимка для точки на экране (мм); null — щель между челюстями. Как S() в шейдере. */
+  private source(p: V3): V3 | null {
+    if (this.open <= 0 || this.upperAt(p)) return p;
+    const c = Math.cos(this.open), s = Math.sin(this.open);
+    const dy = p[1] - this.hinge[0], dz = p[2] - this.hinge[1];
+    const q: V3 = [p[0], this.hinge[0] + dy * c + dz * s, this.hinge[1] - dy * s + dz * c];
+    return this.upperAt(q) ? null : q;
+  }
+  /** Где точка снимка (мм) видна на экране: нижняя челюсть при открытом рте повёрнута */
+  shown(p: V3, id = 0): V3 {
+    if (this.open <= 0) return p;
+    const lower = id ? id >= 30 && id < 100 : !this.upperAt(p);
+    if (!lower) return p;
+    const c = Math.cos(this.open), s = Math.sin(this.open);
+    const dy = p[1] - this.hinge[0], dz = p[2] - this.hinge[1];
+    return [p[0], this.hinge[0] + dy * c - dz * s, this.hinge[1] + dy * s + dz * c];
   }
   resetView() { this.yaw = 0.55; this.pitch = 0.12; this.dist = 2.3; this.target = [0, 0, 0]; this.goal = null; this.invalidate(); }
   view(name: 'front' | 'left' | 'right' | 'top' | 'bottom') {
@@ -765,10 +866,32 @@ export class VolumeRenderer {
     const dt = this.lastT ? Math.min(0.05, (t - this.lastT) / 1000) : 0;
     this.lastT = t;
     if (this.autoRotate && this.vol) { this.yaw += dt * 0.35; this.dirty = true; }
+    if (this.open !== this.openGoal) {
+      const d = this.openGoal - this.open, k = 1 - Math.pow(0.004, dt || 0.016);
+      this.open = Math.abs(d) < 2e-3 ? this.openGoal : this.open + d * k;
+      this.interacting = t; this.dirty = true;
+    }
+    {
+      const fg = !this.isolate && (this.selection || (this.hasLab && this.selId)) ? 1 : 0;
+      if (this.fade !== fg) {
+        const d = fg - this.fade;
+        this.fade = Math.abs(d) < 0.02 ? fg : this.fade + Math.sign(d) * Math.min(Math.abs(d), (dt || 0.016) * 3.5);
+        this.dirty = true;
+      }
+    }
     if (this.goal) {
       const g = this.goal, k = 1 - Math.pow(0.0015, dt || 0.016);
       let done = Math.abs(g.dist - this.dist) < 1e-3;
       this.dist += (g.dist - this.dist) * k;
+      if (g.yaw !== undefined) {
+        const dy = Math.atan2(Math.sin(g.yaw - this.yaw), Math.cos(g.yaw - this.yaw)); // кратчайший путь
+        this.yaw += dy * k;
+        if (Math.abs(dy) > 1e-3) done = false; else this.yaw = g.yaw;
+      }
+      if (g.pitch !== undefined) {
+        this.pitch += (g.pitch - this.pitch) * k;
+        if (Math.abs(g.pitch - this.pitch) > 1e-3) done = false; else this.pitch = g.pitch;
+      }
       for (let i = 0; i < 3; i++) { this.target[i] += (g.target[i] - this.target[i]) * k; if (Math.abs(g.target[i] - this.target[i]) > 1e-3) done = false; }
       if (done) { this.target = [...g.target]; this.dist = g.dist; this.goal = null; }
       this.interacting = t; this.dirty = true;
@@ -841,6 +964,12 @@ export class VolumeRenderer {
     gl.uniform1f(this.u.uSelId, this.hasLab ? this.selId : 0);
     gl.uniform1f(this.u.uJaw, this.jaw);
     gl.uniform1f(this.u.uJawZ, (this.jawZ - this.phys[2] / 2) / Math.max(...this.phys));
+    {
+      const k = 1 / Math.max(...this.phys);
+      gl.uniform1f(this.u.uOpen, this.mode === 'teeth' ? this.open : 0);
+      gl.uniform2f(this.u.uHinge, (this.hinge[0] - this.phys[1] / 2) * k, (this.hinge[1] - this.phys[2] / 2) * k);
+      gl.uniform1f(this.u.uFade, this.fade);
+    }
     gl.uniformMatrix4fv(this.u.uInvVP, false, inv);
     gl.uniform2f(this.u.uRes, w, h);
     gl.uniform3f(this.u.uSize, ...this.size);

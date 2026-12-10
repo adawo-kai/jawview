@@ -3,6 +3,8 @@ import type { Viewer } from './core';
 import { t, lang } from '../shared/i18n';
 import type { Clinic } from '../shared/clinic';
 
+// «Первый моляр, внизу справа»: пациенту понятнее, чем номер
+const toothName = (fdi: number) => { const k = t(`fdiN.${fdi % 10}`); return `${k.charAt(0).toUpperCase()}${k.slice(1)}, ${t(`tn.where.${Math.floor(fdi / 10)}`)}`; };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const fmtDate = (d?: string) => (d && d.length === 8 ? `${d.slice(6, 8)}.${d.slice(4, 6)}.${d.slice(0, 4)}` : d ?? '—');
 
@@ -34,7 +36,7 @@ export function buildReport(
   }).join('');
 
   const noteRow = (n: (typeof notes)[number]) =>
-    `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p>${esc(n.text || '—')}</p></li>`;
+    `<li><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><p><span class="r-tn">${esc(toothName(n.fdi))}</span>${n.text.trim() ? ` — ${esc(n.text.trim())}` : ''}</p></li>`;
 
   const UP = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
   const LO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
@@ -70,7 +72,7 @@ export function buildReport(
   <section class="r-block">
     <h2>${t('report.chart')}</h2>
     <div class="r-chart"><div>${UP.map(cell).join('')}</div><div>${LO.map(cell).join('')}</div></div>
-    ${others.length ? `<ul class="r-notes">${others.map(noteRow).join('')}</ul>` : `<p class="r-empty">${t('report.noNotes')}</p>`}
+    ${others.length ? `<ul class="r-notes">${others.map(noteRow).join('')}</ul>` : notes.length ? '' : `<p class="r-empty">${t('report.noNotes')}</p>`}
   </section>
   ${measures ? `<section class="r-block"><h2>${t('side.measure')}</h2><table class="r-table"><tbody>${measures}</tbody></table></section>` : ''}
   <section class="r-block r-doctor">
