@@ -125,6 +125,16 @@ body.dragging .drop { border-color: var(--sun); background: #10222a; }
 .error-card h2 { font-family: var(--font-display); font-weight: 560; font-size: 21px; margin: 0 0 10px; }
 .error-card p { color: var(--muted); line-height: 1.55; margin: 0 0 24px; }
 .error-card .start-actions { justify-content: flex-start; }
+.err-diag { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.err-diag summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--muted); }
+.err-diag summary:hover { color: inherit; }
+.err-diag[open] summary { margin-bottom: 10px; color: inherit; }
+.error-card .err-diag p { font-size: 13.5px; margin-bottom: 12px; }
+.err-diag pre {
+  margin: 0 0 12px; padding: 12px 14px; max-height: 220px; overflow: auto; border-radius: var(--radius-m);
+  background: rgba(0, 0, 0, .28); border: 1px solid var(--line); font: 12px/1.5 ui-monospace, 'Cascadia Code', Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
 
 /* ---------- Окна ---------- */
 .views { position: absolute; inset: 0; display: grid; gap: 2px; background: var(--line); }

@@ -132,6 +132,15 @@
             <button type="button" class="btn btn-primary" id="errBack" data-i18n="err.back">Выбрать другую папку</button>
             <button type="button" class="btn btn-ghost" id="errDemo" data-i18n="start.demo">Открыть демо-модель</button>
           </div>
+          <details class="err-diag" id="errDiag">
+            <summary data-i18n="diag.open">Технический отчёт для клиники</summary>
+            <p data-i18n="diag.note">В отчёте нет имени, дат и названий файлов — только технические сведения о снимке и браузере. Отправьте его клинике, где делали снимок: так проще понять, почему он не открылся.</p>
+            <pre id="diagText" tabindex="0"></pre>
+            <div class="start-actions">
+              <button type="button" class="btn btn-ghost btn-sm" id="diagCopy" data-i18n="diag.copy">Скопировать</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="diagSave" data-i18n="diag.save">Скачать .txt</button>
+            </div>
+          </details>
         </div>
       </section>
 

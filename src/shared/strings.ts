@@ -58,6 +58,12 @@ export const STRINGS: Record<string, Entry> = {
 
   // Ошибки
   'err.back': e('Башка папка тандоо', 'Выбрать другую папку', 'Choose another folder'),
+  'diag.open': e('Клиника үчүн техникалык отчёт', 'Технический отчёт для клиники', 'Technical report for the clinic'),
+  'diag.note': e('Отчётто аты-жөнүңүз, даталар жана файлдардын аттары жок — сүрөт жана браузер тууралуу техникалык маалымат гана. Аны сүрөттү тарткан клиникага жөнөтүңүз: ошондо эмне үчүн ачылбаганын түшүнүү жеңилирээк.', 'В отчёте нет имени, дат и названий файлов — только технические сведения о снимке и браузере. Отправьте его клинике, где делали снимок: так проще понять, почему он не открылся.', 'The report has no name, dates or file names — only technical details about the scan and the browser. Send it to the clinic that made the scan so they can see why it did not open.'),
+  'diag.copy': e('Көчүрүү', 'Скопировать', 'Copy'),
+  'diag.copied': e('Отчёт көчүрүлдү', 'Отчёт скопирован', 'Report copied'),
+  'diag.save': e('.txt жүктөп алуу', 'Скачать .txt', 'Download .txt'),
+  'diag.building': e('Отчёт даярдалууда…', 'Собираю отчёт…', 'Preparing the report…'),
   'err.generic.title': e('Сүрөттү ачуу мүмкүн болгон жок', 'Не получилось открыть снимок', 'The scan didn’t open'),
   'err.generic.text': e('Файлдар бузук болушу мүмкүн. Папканы кайра көчүрүп, дагы аракет кылыңыз.', 'Возможно, файлы повреждены. Скопируйте папку с диска заново и попробуйте ещё раз.', 'The files may be damaged. Copy the folder from the disc again and retry.'),
   'err.empty.title': e('Папка бош', 'В папке нет файлов снимка', 'No scan files in this folder'),

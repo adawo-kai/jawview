@@ -9,6 +9,7 @@ import { VolumeRenderer, anchors, type Mode3D, type Quality, type TFPreset } fro
 import { PanoView } from './panoview';
 import { autoArch } from './panorama';
 import { filesFromDataTransfer, openAny, LoadError, type LoadStage } from './loader';
+import { diagReport } from './diag';
 import { makePhantom, type Phantom } from './phantom';
 import { loadSample, SAMPLES, teethFromLabels, type ToothInfo } from './sample';
 import { wlPreset, type Plane, type Volume, type WLPreset } from './volume';
@@ -181,8 +182,11 @@ launchQueue?.setConsumer(async (p) => {
   void openFiles(files);
 });
 
+/** что пытались открыть последним — для технического отчёта при ошибке */
+let lastFiles: File[] = [];
 async function openFiles(files: File[]) {
   if (!files.length) return;
+  lastFiles = files;
   show('loading');
   progress('scan', 0, files.length);
   try {
@@ -200,6 +204,7 @@ async function openSample(id = '1') {
   show('loading');
   progress('sample', 10, 100);
   try {
+    lastFiles = [];
     const vol = await loadSample(SAMPLES[id] ?? SAMPLES['1']);
     progress('finish', 80, 100);
     phantom = null;
@@ -423,8 +428,59 @@ function showError(e: unknown) {
   }
   $('errTitle').textContent = title;
   $('errText').textContent = text;
+  diagFor = { files: lastFiles, error: e, text: null };
+  $<HTMLDetailsElement>('errDiag').open = false;
+  $('diagText').textContent = '';
   show('error');
 }
+
+// ---------- Технический отчёт «снимок не открылся» ----------
+let diagFor: { files: File[]; error: unknown; text: Promise<string> | null } | null = null;
+function diagText(): Promise<string> {
+  const d = diagFor!;
+  d.text ??= diagReport(d.files, d.error, {
+    build: __OFFLINE__ ? 'offline file' : 'site',
+    userAgent: navigator.userAgent,
+    lang: lang(),
+    memoryGb: (navigator as { deviceMemory?: number }).deviceMemory,
+    cores: navigator.hardwareConcurrency,
+  });
+  return d.text;
+}
+$<HTMLDetailsElement>('errDiag').addEventListener('toggle', async () => {
+  if (!$<HTMLDetailsElement>('errDiag').open || !diagFor) return;
+  const pre = $('diagText');
+  if (!pre.textContent) pre.textContent = t('diag.building');
+  const mine = diagFor;
+  try {
+    const s = await diagText();
+    if (diagFor === mine) pre.textContent = s;
+  } catch (e) {
+    console.error(e);
+    if (diagFor === mine) pre.textContent = String(e);
+  }
+});
+$('diagCopy').onclick = async () => {
+  if (!diagFor) return;
+  const s = await diagText();
+  try {
+    await navigator.clipboard.writeText(s);
+    toast(t('diag.copied'));
+  } catch {
+    // нет доступа к буферу (например, файл открыт с диска) — выделяем текст, чтобы скопировать вручную
+    const r = document.createRange();
+    r.selectNodeContents($('diagText'));
+    const sel = getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  }
+};
+$('diagSave').onclick = async () => {
+  if (!diagFor) return;
+  const url = URL.createObjectURL(new Blob([await diagText()], { type: 'text/plain;charset=utf-8' }));
+  download(url, 'jawview-report.txt');
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+};
 
 // выбор файлов
 for (const id of ['pickFolder', 'pickFiles']) {
