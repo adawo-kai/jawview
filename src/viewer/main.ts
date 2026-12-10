@@ -3,7 +3,7 @@ import '@fontsource-variable/unbounded';
 import '../styles/base.css';
 import '../styles/viewer.css';
 import { initI18n, onLang, t, lang } from '../shared/i18n';
-import { Viewer, type Tool, type ToothNote, type ToothStatus } from './core';
+import { SYMPTOMS, Viewer, type Tool, type ToothNote, type ToothStatus } from './core';
 import { SliceView } from './mpr';
 import { VolumeRenderer, anchors, type Mode3D, type Quality, type TFPreset } from './render3d';
 import { PanoView } from './panoview';
@@ -1160,7 +1160,7 @@ function updateLabels() {
     const sel = (fdi: number) => selActive && fdi === selFdi;
     // в подробном виде номера на модели дублируют схему зубов справа: с клавиатуры (Tab) туда
     // ведёт схема, по порядку, а не 28 ярлыков вразброс по экрану
-    labelsEl.innerHTML = list.map((x) => `<button type="button"${simple ? '' : ' tabindex="-1"'} data-fdi="${x.fdi}" data-st="${v.notes.get(x.fdi)?.status ?? ''}" class="${simple ? (sel(x.fdi) ? 'name' : 'dot') : ''} ${isUpperFdi(x.fdi) ? 'up' : 'down'}">${simple ? (sel(x.fdi) ? escapeHtml(toothPlain(x.fdi)) : '') : x.fdi}</button>`).join('')
+    labelsEl.innerHTML = list.map((x) => `<button type="button"${simple ? '' : ' tabindex="-1"'} data-fdi="${x.fdi}" data-st="${escapeHtml(v.notes.get(x.fdi)?.status ?? '')}" class="${simple ? (sel(x.fdi) ? 'name' : 'dot') : ''} ${isUpperFdi(x.fdi) ? 'up' : 'down'}">${simple ? (sel(x.fdi) ? escapeHtml(toothPlain(x.fdi)) : '') : x.fdi}</button>`).join('')
       + (selActive ? (selFind ?? []).map((fd) => `<span class="callout" data-kind="${fd.kind}" hidden>${t(`f.${fd.kind}.s`)}</span>`).join('') : '');
     $$('button', labelsEl).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); selectTooth(Number(b.dataset.fdi)); }));
   }
@@ -1273,7 +1273,7 @@ function renderChart() {
         const note = nt && !isPin(nt) ? nt : undefined;
         const absent = renderer.labeled && !teethInfo.has(fdi);
         const known = !!toothPos(fdi);
-        return `<button type="button" class="tooth${i === 8 ? ' mid' : ''}${absent ? ' absent' : ''}" data-fdi="${fdi}" data-status="${note?.status ?? ''}" aria-pressed="${selActive && selFdi === fdi}" ${known ? 'data-known' : ''} title="${t('teeth.tooth')} ${fdi}: ${fdiName(fdi)}${absent ? ` (${t('t3.notOnScan')})` : ''}">
+        return `<button type="button" class="tooth${i === 8 ? ' mid' : ''}${absent ? ' absent' : ''}" data-fdi="${fdi}" data-status="${escapeHtml(note?.status ?? '')}" aria-pressed="${selActive && selFdi === fdi}" ${known ? 'data-known' : ''} title="${t('teeth.tooth')} ${fdi}: ${fdiName(fdi)}${absent ? ` (${t('t3.notOnScan')})` : ''}">
           <svg viewBox="-15 0 30 40" aria-hidden="true"><path class="root" d="${s.roots}"/><path class="crown" d="${s.crown}"/></svg>
           <span>${fdi}</span></button>`;
       })
@@ -1400,7 +1400,7 @@ function renderMarks() {
   const list = marks.sort((a, b) => ST_ORDER.indexOf(a.status) - ST_ORDER.indexOf(b.status) || a.fdi - b.fdi);
   $('myMarks').hidden = !list.length;
   $('marksList').innerHTML = list
-    .map((n) => `<li><button type="button" data-fdi="${n.fdi}" aria-pressed="${selActive && selFdi === n.fdi}"><b>${n.fdi}</b><span class="st st-${n.status}">${t(`ts.${n.status}`)}</span><small>${escapeHtml(n.text || fdiName(n.fdi))}</small></button></li>`)
+    .map((n) => `<li><button type="button" data-fdi="${n.fdi}" aria-pressed="${selActive && selFdi === n.fdi}"><b>${n.fdi}</b><span class="st st-${escapeHtml(n.status)}">${escapeHtml(t(`ts.${n.status}`))}</span><small>${escapeHtml(n.text || fdiName(n.fdi))}</small></button></li>`)
     .join('');
   $$('#marksList button').forEach((b) => (b.onclick = () => selectTooth(Number(b.dataset.fdi))));
 }
@@ -1758,7 +1758,7 @@ function wizWrongTooth() {
 
 // ---------- Отрисовка простой панели ----------
 const S_STATUSES: ToothStatus[] = ['pain', 'question', 'treated', 'planned', 'missing'];
-const SYMPTOMS = ['cold', 'hot', 'bite', 'ache', 'gum', 'loose'];
+// SYMPTOMS — из core.ts (там же проверка заметок из хранилища)
 
 function renderSimple() {
   if (!document.body.classList.contains('simple')) return;
@@ -1960,7 +1960,7 @@ function renderSimpleMarks() {
   if (!document.body.classList.contains('simple')) return;
   const marks = [...v.notes.values()].filter((n) => !isPin(n)).sort((a, b) => ST_ORDER.indexOf(a.status) - ST_ORDER.indexOf(b.status) || a.fdi - b.fdi);
   $('sMarks').hidden = !marks.length;
-  $('sMarksList').innerHTML = marks.map((n) => `<li><button type="button" data-fdi="${n.fdi}"><i class="sw" data-status="${n.status}"></i><span><b>${escapeHtml(toothPlain(n.fdi))}</b><small>${escapeHtml(t(`sts.${n.status}`))}${n.sym?.length ? ` — ${escapeHtml(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${escapeHtml(n.text.trim())}` : ''}</small></span></button></li>`).join('');
+  $('sMarksList').innerHTML = marks.map((n) => `<li><button type="button" data-fdi="${n.fdi}"><i class="sw" data-status="${escapeHtml(n.status)}"></i><span><b>${escapeHtml(toothPlain(n.fdi))}</b><small>${escapeHtml(t(`sts.${n.status}`))}${n.sym?.length ? ` — ${escapeHtml(n.sym.map((k) => t(`sym.${k}`)).join(', '))}` : ''}${n.text.trim() ? ` — ${escapeHtml(n.text.trim())}` : ''}</small></span></button></li>`).join('');
   $$('#sMarksList button').forEach((b) => (b.onclick = () => selectTooth(Number(b.dataset.fdi))));
 }
 onLang(renderSimple);

@@ -4,11 +4,70 @@ import { finalizeVolume, type Volume, type VolumeMeta } from './volume';
 
 export const isNifti = (name: string) => /\.nii(\.gz)?$/i.test(name);
 
-async function gunzipIfNeeded(buf: ArrayBuffer): Promise<ArrayBuffer> {
-  const u = new Uint8Array(buf, 0, 2);
-  if (u[0] !== 0x1f || u[1] !== 0x8b) return buf;
-  const ds = new DecompressionStream('gzip');
-  return new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
+/** Снимок больше, чем помещается в память устройства (сколько вокселей заявлено в заголовке) */
+export class NiftiTooLarge extends Error {
+  constructor(public voxels: number) { super('NIfTI: too large'); }
+}
+
+const BYTES: Record<number, number> = { 2: 1, 256: 1, 4: 2, 512: 2, 8: 4, 768: 4, 16: 4, 64: 8 };
+
+/** Сколько байт должен занимать файл по заголовку (и сколько в нём вокселей) */
+function declaredSize(h: Uint8Array): { size: number; voxels: number } {
+  if (h.length < 352) throw new Error('NIfTI file is truncated');
+  const dv = new DataView(h.buffer, h.byteOffset, 352);
+  const le = dv.getInt32(0, true) === 348;
+  if (!le && dv.getInt32(0, false) !== 348) throw new Error('not NIfTI-1');
+  const voxels = [1, 2, 3].reduce((a, i) => a * Math.max(1, dv.getInt16(40 + i * 2, le)), 1);
+  const bpv = BYTES[dv.getInt16(70, le)];
+  if (!bpv) throw new Error(`NIfTI datatype ${dv.getInt16(70, le)} is not supported`);
+  const off = Math.max(352, Math.round(dv.getFloat32(108, le)));
+  return { size: off + voxels * bpv, voxels };
+}
+
+/**
+ * Распаковать .nii.gz, но не больше, чем заявлено в заголовке: сначала читаем 352 байта заголовка,
+ * проверяем, что столько вокселей поместится в память, и дальше распаковываем ровно до конца данных.
+ * Без этого «бомба» в 1 МБ разворачивалась в гигабайты нулей раньше любой проверки и роняла вкладку.
+ */
+async function gunzipIfNeeded(buf: ArrayBuffer, maxVoxels: number): Promise<ArrayBuffer> {
+  const u = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (u[0] !== 0x1f || u[1] !== 0x8b) {
+    const { voxels } = declaredSize(new Uint8Array(buf, 0, Math.min(352, buf.byteLength)));
+    if (voxels > maxVoxels) throw new NiftiTooLarge(voxels);
+    return buf;
+  }
+  const reader = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const chunks: Uint8Array[] = [];
+  let got = 0, need = Infinity;
+  try {
+    while (got < need) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      if (need === Infinity && got >= 352) {
+        const head = chunks.length === 1 ? chunks[0] : concat(chunks, 352);
+        const d = declaredSize(head);
+        if (d.voxels > maxVoxels) throw new NiftiTooLarge(d.voxels);
+        need = d.size;
+      }
+    }
+  } finally {
+    reader.cancel().catch(() => { /* поток уже закрыт */ });
+  }
+  return concat(chunks, Math.min(got, need)).buffer as ArrayBuffer;
+}
+
+function concat(chunks: Uint8Array[], len: number): Uint8Array {
+  const out = new Uint8Array(len);
+  let o = 0;
+  for (const c of chunks) {
+    if (o >= len) break;
+    const part = c.length <= len - o ? c : c.subarray(0, len - o);
+    out.set(part, o);
+    o += part.length;
+  }
+  return out;
 }
 
 interface Raw {
@@ -75,7 +134,7 @@ function parse(buf: ArrayBuffer): Raw {
     8: (o) => dv.getInt32(o, le), 768: (o) => dv.getUint32(o, le),
     16: (o) => dv.getFloat32(o, le), 64: (o) => dv.getFloat64(o, le),
   };
-  const bytes: Record<number, number> = { 2: 1, 256: 1, 4: 2, 512: 2, 8: 4, 768: 4, 16: 4, 64: 8 };
+  const bytes = BYTES;
   const g = getters[dt];
   if (!g) throw new Error(`NIfTI datatype ${dt} is not supported`);
   const bpv = bytes[dt];
@@ -103,8 +162,9 @@ function reorder<T extends Int16Array | Uint8Array>(raw: Raw, out: T, conv: (v: 
   return out;
 }
 
-export async function loadNifti(file: Blob, name = 'volume.nii.gz', labelsFile?: Blob): Promise<Volume> {
-  const raw = parse(await gunzipIfNeeded(await file.arrayBuffer()));
+/** maxVoxels — сколько вокселей поместится в память устройства (voxelBudget() в loader.ts) */
+export async function loadNifti(file: Blob, name = 'volume.nii.gz', labelsFile?: Blob, maxVoxels = 520_000_000): Promise<Volume> {
+  const raw = parse(await gunzipIfNeeded(await file.arrayBuffer(), maxVoxels));
   // диапазон: float 0..1 (нормированные наборы) растягиваем до 0..3000
   let mn = Infinity, mx = -Infinity;
   for (let i = 0; i < raw.n; i += 97) { const v = raw.read(i); if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -114,8 +174,11 @@ export async function loadNifti(file: Blob, name = 'volume.nii.gz', labelsFile?:
   const meta: VolumeMeta = { modality: 'CT', seriesDescription: name, fileCount: 1, warnings: [], studyUid: `nifti:${name}:${raw.dims.join('x')}` };
   const vol = finalizeVolume(data, raw.dims, raw.spacing, hu, meta);
   if (labelsFile) {
-    const lr = parse(await gunzipIfNeeded(await labelsFile.arrayBuffer()));
-    if (lr.dims.join() === raw.dims.join()) vol.labels = reorder(lr, new Uint8Array(lr.n), (v) => v);
+    // разметка зубов необязательна: не того размера или испорченная — просто без неё
+    try {
+      const lr = parse(await gunzipIfNeeded(await labelsFile.arrayBuffer(), raw.n));
+      if (lr.dims.join() === raw.dims.join()) vol.labels = reorder(lr, new Uint8Array(lr.n), (v) => v);
+    } catch { /* без разметки */ }
   }
   return vol;
 }

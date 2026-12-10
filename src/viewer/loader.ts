@@ -1,6 +1,6 @@
 import { DicomError, DicomFile, parseDicom, TAG, tsName } from './dicom';
 import { finalizeVolume, type Volume, type VolumeMeta } from './volume';
-import { isNifti, loadNifti } from './nifti';
+import { isNifti, loadNifti, NiftiTooLarge } from './nifti';
 import { isZip, unzip } from './unzip';
 
 export type LoadStage = 'scan' | 'headers' | 'pixels' | 'finish';
@@ -57,7 +57,12 @@ export async function openAny(files: File[], onProgress: Progress): Promise<Volu
     const isLab = (f: File) => /mask|label|seg|teeth/i.test(f.name);
     const img = nii.find((f) => !isLab(f)) ?? nii[0];
     const lab = nii.find((f) => f !== img && isLab(f));
-    return loadNifti(img, img.name, lab);
+    try {
+      return await loadNifti(img, img.name, lab, voxelBudget());
+    } catch (e) {
+      if (e instanceof NiftiTooLarge) throw new LoadError('memory', String(e.voxels));
+      throw e;
+    }
   }
   return loadVolume(list, onProgress);
 }

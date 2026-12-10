@@ -14,6 +14,27 @@ export interface Measurement {
 }
 
 export type ToothStatus = 'note' | 'question' | 'treated' | 'planned' | 'pain' | 'missing';
+export const TOOTH_STATUSES: readonly ToothStatus[] = ['note', 'question', 'treated', 'planned', 'pain', 'missing'];
+/** «Когда беспокоит»: ключи sym.* */
+export const SYMPTOMS = ['cold', 'hot', 'bite', 'ache', 'gum', 'loose'] as const;
+
+/**
+ * Заметка из хранилища — чужие данные: в Chromium все страницы file:// делят одно localStorage,
+ * и любой открытый с диска HTML-файл может туда записать. Берём только то, что могли записать мы сами:
+ * номер зуба FDI, известный статус, текст, известные симптомы, точку из трёх чисел.
+ */
+export function validNote(n: unknown): n is ToothNote {
+  if (!n || typeof n !== 'object') return false;
+  const x = n as Record<string, unknown>;
+  const fdi = x.fdi;
+  if (typeof fdi !== 'number' || !Number.isInteger(fdi) || fdi < 11 || fdi > 48 || fdi % 10 < 1 || fdi % 10 > 8) return false;
+  if (!TOOTH_STATUSES.includes(x.status as ToothStatus)) return false;
+  if (typeof x.text !== 'string' || x.text.length > 5000) return false;
+  if (typeof x.updated !== 'number' || !Number.isFinite(x.updated)) return false;
+  if (x.sym !== undefined && !(Array.isArray(x.sym) && x.sym.every((s) => (SYMPTOMS as readonly unknown[]).includes(s)))) return false;
+  if (x.pos !== undefined && !(Array.isArray(x.pos) && x.pos.length === 3 && x.pos.every((c) => typeof c === 'number' && Number.isFinite(c)))) return false;
+  return true;
+}
 export interface ToothNote {
   fdi: number;
   status: ToothStatus;
@@ -105,18 +126,23 @@ export class Viewer {
   clearMeasurements() { this.measurements = []; this.emit('measure'); }
 
   // ---------- Заметки по зубам: хранятся локально, по UID исследования ----------
-  private notesKey() { return `tish:notes:${this.vol?.meta.studyUid ?? 'none'}`; }
+  // Без UID исследования снимки не различить: общий ключ показал бы заметки одного человека на
+  // снимке другого — такие заметки живут только до закрытия вкладки
+  private notesKey() { const id = this.vol?.meta.studyUid; return id ? `tish:notes:${id}` : null; }
   loadNotes() {
     this.notes.clear();
+    const key = this.notesKey();
     try {
-      const raw = localStorage.getItem(this.notesKey());
-      if (raw) for (const n of JSON.parse(raw) as ToothNote[]) this.notes.set(n.fdi, n);
-    } catch { /* хранилище недоступно (file://) — работаем без сохранения */ }
+      const raw = key ? localStorage.getItem(key) : null;
+      const list: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(list)) for (const n of list) if (validNote(n)) this.notes.set(n.fdi, n);
+    } catch { /* хранилище недоступно или испорчено — работаем без сохранения */ }
     this.emit('notes');
   }
   saveNote(n: ToothNote | null, fdi: number) {
     if (n) this.notes.set(fdi, n); else this.notes.delete(fdi);
-    try { localStorage.setItem(this.notesKey(), JSON.stringify([...this.notes.values()])); } catch { /* ignore */ }
+    const key = this.notesKey();
+    try { if (key) localStorage.setItem(key, JSON.stringify([...this.notes.values()])); } catch { /* ignore */ }
     this.emit('notes');
   }
 }

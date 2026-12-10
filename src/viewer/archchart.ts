@@ -88,7 +88,7 @@ export function archSvg(o: ArchOpts): string {
       const absent = o.absent?.(fdi) ?? false;
       const zone = zoneOfFdi(fdi);
       const dim = o.mode === 'teeth' && o.zone && zone !== o.zone;
-      const cls = ['tooth', st ? `st-${st}` : '', absent ? 'absent' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
+      const cls = ['tooth', st ? `st-${String(st).replace(/[^a-z]/g, '')}` : '', absent ? 'absent' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
       const name = o.label?.(fdi) ?? String(fdi);
       const shape = `<rect x="${(-p.w / 2).toFixed(2)}" y="${(-p.d / 2).toFixed(2)}" width="${p.w.toFixed(2)}" height="${p.d.toFixed(2)}" rx="${r.toFixed(2)}" transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${angle.toFixed(1)})"/>`;
       const num = o.numbers ? `<text x="${cx.toFixed(2)}" y="${(cy + 1.3).toFixed(2)}">${fdi}</text>` : '';
