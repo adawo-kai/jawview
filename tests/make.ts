@@ -1,8 +1,12 @@
 // Сборка тестовых файлов в памяти: ZIP и NIfTI (для loader- и fuzz-тестов)
 import { crc32, deflateRawSync } from 'node:zlib';
 
-/** Минимальный ZIP: часть файлов «stored», часть — deflate */
-export function makeZip(entries: { name: string; data: Uint8Array }[]): Uint8Array<ArrayBuffer> {
+/**
+ * Минимальный ZIP: часть файлов «stored», часть — deflate. zip64 — как пишут архиваторы для
+ * архивов больше 4 ГБ: размеры и смещения в каталоге — 0xFFFFFFFF, настоящие — в поле ZIP64
+ * (0x0001) записи; конец каталога — тоже в записи ZIP64 с указателем на неё
+ */
+export function makeZip(entries: { name: string; data: Uint8Array }[], zip64 = false): Uint8Array<ArrayBuffer> {
   const local: Buffer[] = [], central: Buffer[] = [];
   let off = 0;
   entries.forEach(({ name, data }, i) => {
@@ -14,18 +18,35 @@ export function makeZip(entries: { name: string; data: Uint8Array }[]): Uint8Arr
     lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(deflate ? 8 : 0, 8);
     lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26);
     const ch = Buffer.alloc(46);
-    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(deflate ? 8 : 0, 10);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(zip64 ? 45 : 20, 4); ch.writeUInt16LE(zip64 ? 45 : 20, 6); ch.writeUInt16LE(deflate ? 8 : 0, 10);
     ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28);
     ch.writeUInt32LE(off, 42);
+    let extra = Buffer.alloc(0);
+    if (zip64) {
+      // порядок в поле ZIP64: без сжатия, сжатый, смещение — только для полей, равных 0xFFFFFFFF
+      extra = Buffer.alloc(4 + 24);
+      extra.writeUInt16LE(0x0001, 0); extra.writeUInt16LE(24, 2);
+      extra.writeBigUInt64LE(BigInt(data.length), 4); extra.writeBigUInt64LE(BigInt(body.length), 12); extra.writeBigUInt64LE(BigInt(off), 20);
+      ch.writeUInt32LE(0xffffffff, 20); ch.writeUInt32LE(0xffffffff, 24); ch.writeUInt32LE(0xffffffff, 42);
+      ch.writeUInt16LE(extra.length, 30);
+    }
     local.push(lh, nm, body);
-    central.push(ch, nm);
+    central.push(ch, nm, extra);
     off += 30 + nm.length + body.length;
   });
   const cd = Buffer.concat(central);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
   end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
-  return Uint8Array.from(Buffer.concat([...local, cd, end]));
+  if (!zip64) return Uint8Array.from(Buffer.concat([...local, cd, end]));
+  const e64 = Buffer.alloc(56);
+  e64.writeUInt32LE(0x06064b50, 0); e64.writeBigUInt64LE(44n, 4); e64.writeUInt16LE(45, 12); e64.writeUInt16LE(45, 14);
+  e64.writeBigUInt64LE(BigInt(entries.length), 24); e64.writeBigUInt64LE(BigInt(entries.length), 32);
+  e64.writeBigUInt64LE(BigInt(cd.length), 40); e64.writeBigUInt64LE(BigInt(off), 48);
+  const loc = Buffer.alloc(20);
+  loc.writeUInt32LE(0x07064b50, 0); loc.writeBigUInt64LE(BigInt(off + cd.length), 8); loc.writeUInt32LE(1, 16);
+  end.writeUInt16LE(0xffff, 8); end.writeUInt16LE(0xffff, 10); end.writeUInt32LE(0xffffffff, 12); end.writeUInt32LE(0xffffffff, 16);
+  return Uint8Array.from(Buffer.concat([...local, cd, e64, loc, end]));
 }
 
 /** NIfTI-1: int16, оси RAS с заданным знаком по X (проверка перестановки в LPS) */

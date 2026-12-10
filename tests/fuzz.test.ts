@@ -105,7 +105,14 @@ describe('битые ZIP и NIfTI', () => {
     const { unzip } = await import('../src/viewer/unzip');
     expect(await unzip(new File([z], 'x.zip'))).toHaveLength(0);
   });
-  it('записи с размерами ZIP64 (0xFFFFFFFF) пропускаются, остальной архив читается', async () => {
+  it('ZIP64 (архивы больше 4 ГБ): размеры и смещения из поля ZIP64 и записи конца каталога', async () => {
+    const files = ['a', 'b', 'c'].map((n, i) => ({ name: 'scan/' + n + '.dcm', data: new Uint8Array(300 + i).map((_, k) => (k * (i + 3)) & 255) }));
+    const { unzip } = await import('../src/viewer/unzip');
+    const out = await unzip(new File([makeZip(files, true)], 'x.zip'));
+    expect(out.map((f) => f.name)).toEqual(['a.dcm', 'b.dcm', 'c.dcm']);
+    for (let i = 0; i < 3; i++) expect(new Uint8Array(await out[i].arrayBuffer())).toEqual(files[i].data);
+  });
+  it('метка ZIP64 (0xFFFFFFFF) без поля ZIP64 — пропускается только эта запись', async () => {
     const z = makeZip(['a', 'b', 'c'].map((n) => ({ name: n + '.dcm', data: new Uint8Array(100).fill(7) })));
     // у первых двух записей «размер без сжатия» — метка ZIP64: раньше каждая «весила» 4 ГБ,
     // и на второй отвергался весь архив
