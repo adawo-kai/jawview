@@ -41,6 +41,7 @@ export async function loadSample(which: SampleRef = SAMPLE_FULL): Promise<Volume
   vol.meta.sample = true;
   vol.meta.sampleId = which.id;
   vol.meta.studyUid = `tish-sample-${which.id}`;
+  vol.meta.legacyNotesId = undefined; // у демо свой постоянный ключ
   return vol;
 }
 

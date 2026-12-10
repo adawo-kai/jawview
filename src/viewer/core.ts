@@ -134,7 +134,13 @@ export class Viewer {
     this.notes.clear();
     const key = this.notesKey();
     try {
-      const raw = key ? localStorage.getItem(key) : null;
+      let raw = key ? localStorage.getItem(key) : null;
+      const legacy = this.vol?.meta.legacyNotesId && `tish:notes:${this.vol.meta.legacyNotesId}`;
+      if (key && !raw && legacy) {
+        // заметки, сохранённые под прежним ключом, переносим на новый, прежний удаляем
+        raw = localStorage.getItem(legacy);
+        if (raw) { localStorage.setItem(key, raw); localStorage.removeItem(legacy); }
+      }
       const list: unknown = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) for (const n of list) if (validNote(n)) this.notes.set(n.fdi, n);
     } catch { /* хранилище недоступно или испорчено — работаем без сохранения */ }

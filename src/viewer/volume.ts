@@ -8,6 +8,8 @@ export interface VolumeMeta {
   birthDate?: string;
   studyDate?: string;
   studyUid?: string;
+  /** прежний ключ заметок (NIfTI: имя файла + размеры) — заметки переносятся с него один раз */
+  legacyNotesId?: string;
   modality?: string;
   manufacturer?: string;
   model?: string;

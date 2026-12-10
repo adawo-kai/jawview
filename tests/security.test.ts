@@ -143,3 +143,35 @@ describe('найдено второй проверкой', () => {
     expect(out.map((f) => f.name)).toEqual(['b.dcm', 'c.dcm']);
   });
 });
+
+describe('ключ заметок NIfTI — отпечаток содержимого, а не имя файла', () => {
+  const store = new Map<string, string>();
+  const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, String(v)), removeItem: (k: string) => void store.delete(k) };
+  it('два разных снимка с одним именем и размером — разные ключи; одинаковые — один', async () => {
+    const { fingerprint } = await import('../src/viewer/nifti');
+    const a = await loadNifti(new Blob([makeNifti([8, 8, 8], (i, j, k) => i + j + k)]), 'scan.nii');
+    const b = await loadNifti(new Blob([makeNifti([8, 8, 8], (i, j, k) => i + j + k + 1)]), 'scan.nii');
+    const a2 = await loadNifti(new Blob([makeNifti([8, 8, 8], (i, j, k) => i + j + k)]), 'other-name.nii');
+    expect(a.meta.studyUid).not.toBe(b.meta.studyUid);
+    expect(a.meta.studyUid).toBe(a2.meta.studyUid);
+    expect(a.meta.studyUid).not.toContain('scan');
+    expect(fingerprint(a.data, a.dims, a.spacing)).toMatch(/^[0-9a-f]{16}$/);
+  });
+  it('заметки под прежним ключом (имя + размеры) переносятся один раз', async () => {
+    const { Viewer } = await import('../src/viewer/core');
+    const g = globalThis as { localStorage?: unknown };
+    const prev = g.localStorage;
+    g.localStorage = ls;
+    try {
+      const vol = await loadNifti(new Blob([makeNifti([8, 8, 8], () => 5)]), 'Ivanov.nii');
+      store.set('tish:notes:nifti:Ivanov.nii:8x8x8', JSON.stringify([{ fdi: 36, status: 'pain', text: 'старая', updated: 1 }]));
+      const v = new Viewer();
+      v.setVolume(vol);
+      expect(v.notes.get(36)?.text).toBe('старая');
+      expect(store.has('tish:notes:nifti:Ivanov.nii:8x8x8')).toBe(false);
+      expect([...store.keys()]).toEqual([`tish:notes:${vol.meta.studyUid}`]);
+    } finally {
+      g.localStorage = prev;
+    }
+  });
+});

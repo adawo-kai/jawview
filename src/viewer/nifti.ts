@@ -173,6 +173,22 @@ async function reorder<T extends Int16Array | Uint8Array>(raw: Raw, out: T, conv
   return out;
 }
 
+/** Отпечаток снимка: два 32-битных FNV-1a по размерам, шагу и ~1 млн равномерно взятых вокселей */
+export function fingerprint(data: Int16Array, dims: readonly number[], spacing: readonly number[]): string {
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  const mix = (v: number) => {
+    a = Math.imul(a ^ (v & 0xffff), 0x01000193);
+    b = Math.imul(b ^ ((v * 31 + 7) & 0xffff), 0x5bd1e995) ^ (b >>> 15);
+  };
+  for (const d of dims) mix(d);
+  for (const s of spacing) mix(Math.round(s * 1e4));
+  const step = Math.max(1, Math.floor(data.length / 1_000_003));
+  for (let i = 0; i < data.length; i += step) mix(data[i]);
+  if (data.length) mix(data[data.length - 1]);
+  const hex = (x: number) => (x >>> 0).toString(16).padStart(8, '0');
+  return hex(a) + hex(b);
+}
+
 /** maxVoxels — сколько вокселей поместится в память устройства (voxelBudget() в loader.ts) */
 export async function loadNifti(file: Blob, name = 'volume.nii.gz', labelsFile?: Blob, maxVoxels = 520_000_000): Promise<Volume> {
   const raw = parse(await gunzipIfNeeded(await file.arrayBuffer(), maxVoxels));
@@ -182,7 +198,14 @@ export async function loadNifti(file: Blob, name = 'volume.nii.gz', labelsFile?:
   const k = mx <= 2 ? 3000 : 1;
   const data = await reorder(raw, new Int16Array(raw.n), (v) => Math.max(-32768, Math.min(32767, Math.round(v * k))));
   const hu = k === 1 && mn < -500 && mn > -1100 && mx > 1000;
-  const meta: VolumeMeta = { modality: 'CT', seriesDescription: name, fileCount: 1, warnings: [], studyUid: `nifti:${name}:${raw.dims.join('x')}` };
+  // У NIfTI нет UID исследования. Ключ заметок — отпечаток содержимого: по имени и размеру у двух
+  // разных «scan.nii.gz» были бы общие заметки, а имя файла (часто это имя человека) лежало бы
+  // в хранилище открытым текстом
+  const meta: VolumeMeta = {
+    modality: 'CT', seriesDescription: name, fileCount: 1, warnings: [],
+    studyUid: `nifti:${fingerprint(data, raw.dims, raw.spacing)}`,
+    legacyNotesId: `nifti:${name}:${raw.dims.join('x')}`,
+  };
   const vol = finalizeVolume(data, raw.dims, raw.spacing, hu, meta);
   if (labelsFile) {
     // разметка зубов необязательна: не того размера или испорченная — просто без неё
