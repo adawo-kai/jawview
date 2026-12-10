@@ -112,6 +112,15 @@ describe('битые ZIP и NIfTI', () => {
     expect(out.map((f) => f.name)).toEqual(['a.dcm', 'b.dcm', 'c.dcm']);
     for (let i = 0; i < 3; i++) expect(new Uint8Array(await out[i].arrayBuffer())).toEqual(files[i].data);
   });
+  it('найдено фаззингом: длина имени записи выходит за каталог — читаем записи до неё, без RangeError', async () => {
+    const z = makeZip(['a', 'b', 'c'].map((n) => ({ name: n + '.dcm', data: new Uint8Array(100).fill(7) })));
+    const buf = Buffer.from(z);
+    const last = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    new DataView(z.buffer).setUint16(last + 28, 0xffff, true);
+    const { unzip } = await import('../src/viewer/unzip');
+    const out = await unzip(new File([z], 'x.zip'));
+    expect(out.map((f) => f.name)).toEqual(['a.dcm', 'b.dcm']);
+  });
   it('метка ZIP64 (0xFFFFFFFF) без поля ZIP64 — пропускается только эта запись', async () => {
     const z = makeZip(['a', 'b', 'c'].map((n) => ({ name: n + '.dcm', data: new Uint8Array(100).fill(7) })));
     // у первых двух записей «размер без сжатия» — метка ZIP64: раньше каждая «весила» 4 ГБ,

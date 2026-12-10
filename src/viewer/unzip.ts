@@ -58,6 +58,7 @@ export async function unzip(zip: File, skip: (name: string) => boolean = () => f
     const flags = u16(cd, p + 8), method = u16(cd, p + 10);
     let csize = u32(cd, p + 20), usize = u32(cd, p + 24);
     const nlen = u16(cd, p + 28), elen = u16(cd, p + 30), clen = u16(cd, p + 32);
+    if (p + 46 + nlen > cd.byteLength) break; // запись выходит за каталог — дальше каталог испорчен
     let local = u32(cd, p + 42);
     const name = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nlen));
     if (usize === FULL32 || csize === FULL32 || local === FULL32) {
