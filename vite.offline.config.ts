@@ -15,7 +15,7 @@ function offlineAsScript(): Plugin {
     apply: 'build',
     closeBundle() {
       const html = fs.readFileSync(path.join(OUT, 'jawview-offline.html'), 'utf8');
-      fs.writeFileSync(path.join(OUT, 'jawview-offline.js'), `window.__tishOfflineHtml=${JSON.stringify(html).replace(/</g, '\u003c')};\n`);
+      fs.writeFileSync(path.join(OUT, 'jawview-offline.js'), `window.__tishOfflineHtml=${JSON.stringify(html).replace(/</g, '\\u003c')};\n`);
     },
   };
 }

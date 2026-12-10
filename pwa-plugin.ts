@@ -49,7 +49,8 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     // страницы: сначала сеть (свежая версия), без сети — из кэша
     e.respondWith(
-      fetch(req).then((res) => put(req, res)).catch(async () =>
+      // в кэш — без строки запроса: ?demo=1, ?demo=2 … — одна и та же страница, не копим копии
+      fetch(req).then((res) => put(url.origin + url.pathname, res)).catch(async () =>
         (await caches.match(req, { ignoreSearch: true })) ||
         (await caches.match(new URL(url.pathname.endsWith('/') ? 'index.html' : 'viewer.html', url).href)) ||
         Response.error()),
