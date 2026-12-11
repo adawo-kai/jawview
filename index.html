@@ -96,6 +96,12 @@
           </div>
         </div>
 
+        <!-- Пока прокрутка вращает снимок, кнопки первого экрана уехали — держим их под рукой -->
+        <div class="stage-actions" id="stageActions">
+          <a class="btn btn-sun btn-lg" href="./viewer.html" data-i18n="l.cta.open">Открыть снимок</a>
+          <a class="btn btn-glass btn-lg" href="./viewer.html?demo=2" data-i18n="l.cta.demo">Посмотреть демо</a>
+        </div>
+
         <ol class="rail" aria-hidden="true"><li class="on"></li><li></li><li></li><li></li><li></li></ol>
         <p class="scroll-hint" id="scrollHint"><i aria-hidden="true"></i><span data-i18n="l.scroll">Прокрутите — снимок оживёт</span></p>
         <p class="stage-status" id="heroLoading" data-i18n="l.hero.loading">Загружаю снимок…</p>

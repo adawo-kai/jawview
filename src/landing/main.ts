@@ -239,7 +239,8 @@ async function start() {
 
   // заход: луч сверху вниз «проявляет» снимок
   const introStart = performance.now(), INTRO = reduced || !ok ? 0 : 1900;
-  let sp = stageProgress(), spin = 0, lastT = performance.now(), lastSliceZ = -1, lastPose = '', curCh = -1;
+  let sp = stageProgress(), spin = 0, lastT = performance.now(), lastSliceZ = -1, lastPose = '', curCh = -1, actOn = false;
+  const stageActs = $('stageActions');
   const beamEl = $('beam'), beamMm = $('beamMm'), ruler = document.querySelector<HTMLElement>('.ruler')!, mark = $('rulerMark');
   const tag = $('toothTag'), pin = stage.querySelector<HTMLElement>('.stage-pin')!;
   const zStop = clamp((sc.zOcc + 1.5) / phys[2], 0.05, 0.95);
@@ -260,6 +261,9 @@ async function start() {
       chEls.forEach((el, i) => el.classList.toggle('on', i === ch && (i !== 0 || p < 0.065 || reduced)));
       railEls.forEach((el, i) => el.classList.toggle('on', i === ch));
     }
+    // первый экран со своими кнопками ушёл — показываем кнопки на время вращения снимка
+    const act = !(ch === 0 && (p < 0.065 || reduced));
+    if (act !== actOn) { actOn = act; stageActs.classList.toggle('on', act); }
     pin.style.setProperty('--hint-o', String(clamp(1 - p * 25)));
     hd.classList.toggle('scrolled', scrollY > 10);
 

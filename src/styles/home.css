@@ -95,7 +95,8 @@
 .tooth-tag span { font-size: 12.5px; color: var(--mist); }
 
 /* панорама разворачивается лентой */
-.pano-card { position: absolute; z-index: 3; left: 50%; top: 64%; width: min(1040px, 84vw); margin: 0; transform: translate(-50%, -50%) scale(calc(.94 + var(--pano, 0) * .06));
+/* на низком экране панорама уже — чтобы заканчивалась над кнопками внизу (высота = ширина / 3.1) */
+.pano-card { position: absolute; z-index: 3; left: 50%; top: 64%; width: min(1040px, 84vw, (29vh - 70px) * 6.2); width: min(1040px, 84vw, (29svh - 70px) * 6.2); margin: 0; transform: translate(-50%, -50%) scale(calc(.94 + var(--pano, 0) * .06));
   border-radius: 18px; overflow: hidden; background: #000; border: 1px solid var(--line-d); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .8);
   clip-path: inset(0 calc((1 - var(--pano, 0)) * 100%) 0 0 round 18px); opacity: calc(var(--pano, 0) * 4); pointer-events: none; }
 .pano-card img { display: block; width: 100%; height: auto; aspect-ratio: 3.1; object-fit: cover; object-position: 50% 48%; }
@@ -128,6 +129,9 @@
 [data-split].in .w > span { transform: none; }
 .ch-hero > :not(h1) { transition-delay: .5s; }
 
+/* кнопки на время вращения снимка: на месте кнопок первого экрана, слева внизу */
+.stage-actions { position: absolute; z-index: 5; left: max(clamp(20px, 5vw, 64px), (100vw - 1400px) / 2 + 40px); bottom: clamp(28px, 7vh, 64px); display: flex; gap: 12px; opacity: 0; visibility: hidden; transform: translateY(14px); transition: opacity .4s var(--ease), transform .6s var(--ease), visibility 0s .6s; }
+.stage-actions.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .rail { position: absolute; z-index: 4; right: clamp(56px, 4.5vw, 72px); top: 50%; transform: translateY(-50%); list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .rail li { width: 4px; height: 4px; border-radius: 2px; background: rgba(159, 180, 189, .45); transition: height .4s var(--ease), background-color .3s; }
 .rail li.on { height: 26px; background: var(--sun); }
@@ -269,6 +273,10 @@
   .slice-card figcaption { padding: 5px 8px; font-size: 10.5px; }
   .pano-card { top: 34%; width: 94vw; }
   .ch[data-ch='4'] { top: auto; width: auto; }
+  /* на телефоне — полоса внизу экрана, большим пальцем; карточка главы над ней */
+  .stage-actions { left: 16px; right: 16px; bottom: 16px; gap: 10px; }
+  .stage-actions .btn { flex: 1 1 0; min-width: 0; padding: 0 12px; white-space: nowrap; }
+  .ch:not(.ch-hero) { bottom: 84px; }
   .rail { right: 8px; }
   .ruler { right: 4px; }
   .beam span { right: 28px; }
@@ -290,6 +298,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .stage-actions { transition: none; transform: none; }
   .ch > *, [data-reveal], [data-split] .w > span, .net-wire i, .net-cut { transition: none !important; }
   .disc-spin, .scroll-hint i::after, .stage-status::before, .caret { animation: none; }
 }
