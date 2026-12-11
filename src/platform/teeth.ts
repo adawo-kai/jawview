@@ -1,7 +1,8 @@
 // Карта зубов (FDI): две дуги, как у врача в карте. Пациент отмечает, что беспокоит, врач
 // выбирает зубы для диагноза. Зубы — кнопки с клавиатуры (Enter / пробел).
 import { svg } from './dom';
-import { STATUS, toothName } from './labels';
+import { t } from '../shared/i18n';
+import { status, toothName } from './labels';
 import type { MarkStatus } from './store';
 
 // ширина зуба по типу (1 — центральный резец … 8 — зуб мудрости)
@@ -34,7 +35,7 @@ export function toothChart(o: ChartOpts) {
         'data-fdi': fdi,
         ...(o.onPick ? { 'data-k': `t-${o.label}-${fdi}` } : {}),
         ...(o.onPick ? { role: 'button', tabindex: 0, 'aria-pressed': sel ? 'true' : 'false' } : {}),
-        'aria-label': `${toothName(fdi)}${st ? `: ${STATUS[st]}` : ''}`,
+        'aria-label': `${toothName(fdi)}${st ? `: ${status(st)}` : ''}`,
       },
       svg('rect', { x, y, width: w, height: hgt, rx: n <= 3 ? 7 : 6 }),
       svg('text', { x: x + w / 2, y: upper ? y + hgt + 12 : y - 5, 'text-anchor': 'middle' }, String(fdi)));
@@ -46,6 +47,6 @@ export function toothChart(o: ChartOpts) {
       root.append(g);
     }
   }
-  root.append(svg('text', { x: 6, y: 118, class: 'side' }, 'П'), svg('text', { x: 354, y: 118, class: 'side', 'text-anchor': 'end' }, 'Л'));
+  root.append(svg('text', { x: 6, y: 118, class: 'side' }, t('pl.sideR')), svg('text', { x: 354, y: 118, class: 'side', 'text-anchor': 'end' }, t('pl.sideL')));
   return root;
 }

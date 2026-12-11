@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { STRINGS } from '../src/shared/strings';
+import { registerPlatformStrings } from '../src/platform/strings';
+
+// словарь прототипа платформы (pl.*) подключается к общему при загрузке страницы
+registerPlatformStrings();
 
 const ROOT = join(__dirname, '..');
 
@@ -16,7 +20,7 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const sources = [...walk(join(ROOT, 'src')), ...['index.html', 'viewer.html', 'clinics.html'].map((f) => join(ROOT, f))]
+const sources = [...walk(join(ROOT, 'src')), ...['index.html', 'viewer.html', 'clinics.html', 'platform.html'].map((f) => join(ROOT, f))]
   .filter((p) => !p.endsWith('strings.ts'))
   .map((p) => ({ p, s: readFileSync(p, 'utf8') }));
 

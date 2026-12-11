@@ -1,6 +1,8 @@
 // Построение разметки без innerHTML: всё, что пришло от людей (имена, сообщения), попадает в
 // страницу только как текст. Атрибуты-обработчики (on*) и href/src с данными запрещены.
 
+import { lang, t } from '../shared/i18n';
+
 type Child = Node | string | number | false | null | undefined | Child[];
 type Attrs = Record<string, string | number | boolean | undefined | null | EventListener>;
 
@@ -50,16 +52,18 @@ function append(el: Element, kids: Child[]) {
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
-const DTF = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
-const TF = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
-const DTFULL = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-/** «сегодня, 14:05», «вчера, 09:12», «3 декабря, 10:00» */
+const LOCALE = { ky: 'ky-KG', ru: 'ru-RU', en: 'en-GB' } as const;
+const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(LOCALE[lang()], o);
+
+const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };
+const TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+/** «сегодня, 14:05», «вчера, 09:12», «3 декабря, 10:00» — на языке страницы */
 export function when(at: number, now = Date.now()): string {
   const d = new Date(at), today = new Date(now);
   const days = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
-  if (days === 0) return `сегодня, ${TF.format(d)}`;
-  if (days === 1) return `вчера, ${TF.format(d)}`;
-  return DTFULL.format(d);
+  if (days === 0) return t('pl.today', { t: fmt(TIME).format(d) });
+  if (days === 1) return t('pl.yesterday', { t: fmt(TIME).format(d) });
+  return fmt({ ...DAY, ...TIME }).format(d);
 }
-export const day = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? '—' : DTF.format(new Date(t)); };
-export const dayTime = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? '—' : DTFULL.format(new Date(t)); };
+export const day = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? '—' : fmt(DAY).format(new Date(t)); };
+export const dayTime = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? '—' : fmt({ ...DAY, ...TIME }).format(new Date(t)); };

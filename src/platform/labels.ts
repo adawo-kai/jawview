@@ -1,24 +1,17 @@
-// Подписи прототипа. Прототип пока только на русском: кыргызский и английский — после того,
-// как форма продукта устоится (новые кыргызские строки Илим проверяет сам).
+// Подписи прототипа на языке страницы. Статусы, жалобы и названия зубов — те же, что в
+// просмотрщике (общий словарь), чтобы отметка «Беспокоит» называлась одинаково везде.
+import { t } from '../shared/i18n';
 import type { Diagnosis, MarkStatus, Symptom, Urgency } from './store';
 
-export const STATUS: Record<MarkStatus, string> = {
-  pain: 'Болит', question: 'Вопрос', planned: 'Лечить', treated: 'Вылечен', missing: 'Нет зуба', note: 'Заметка',
-};
-export const SYMPTOM: Record<Symptom, string> = {
-  cold: 'от холодного', hot: 'от горячего', bite: 'когда жую', ache: 'ноет сам', gum: 'кровит десна', loose: 'шатается',
-};
-export const DX: Record<Diagnosis, string> = {
-  caries: 'Кариес', pulpitis: 'Пульпит', periodontitis: 'Периодонтит', impacted: 'Ретинированный зуб',
-  gingivitis: 'Гингивит', healthy: 'Здоров, лечение не нужно', other: 'Другое — см. план',
-};
-export const URGENCY: Record<Urgency, string> = { urgent: 'Срочно', soon: 'В ближайшие недели', planned: 'Планово' };
-export const STAGE = {
-  invited: 'Ждём входа', joined: 'Вошёл', waiting: 'Ждёт ответа', answered: 'Врач ответил', diagnosed: 'Диагноз поставлен',
-} as const;
+export type Stage = 'invited' | 'joined' | 'waiting' | 'answered' | 'diagnosed';
+export const status = (s: MarkStatus) => t(`ts.${s}`);
+export const symptom = (s: Symptom) => t(`sym.${s}`);
+export const dx = (d: Diagnosis) => t(`pl.dx.${d}`);
+export const urgency = (u: Urgency) => t(`pl.urg.${u}`);
+export const stage = (s: Stage) => t(`pl.stage.${s}`);
 
-const KIND = ['', 'центральный резец', 'боковой резец', 'клык', 'первый премоляр', 'второй премоляр', 'первый моляр', 'второй моляр', 'зуб мудрости'];
-const SIDE = ['', 'верхний правый', 'верхний левый', 'нижний левый', 'нижний правый'];
-/** 36 → «36 — первый моляр, нижний левый» */
-export const toothName = (fdi: number) => `${fdi} — ${KIND[fdi % 10]}, ${SIDE[Math.floor(fdi / 10)]}`;
-export const toothShort = (fdi: number) => `${KIND[fdi % 10]}, ${SIDE[Math.floor(fdi / 10)]}`;
+const kind = (fdi: number) => t(`fdiN.${fdi % 10}`);
+const where = (fdi: number) => t(`tn.where.${Math.floor(fdi / 10)}`);
+/** 36 → «36 — первый моляр, внизу слева» */
+export const toothName = (fdi: number) => t('pl.toothName', { n: fdi, kind: kind(fdi), where: where(fdi) });
+export const toothShort = (fdi: number) => `${kind(fdi)}, ${where(fdi)}`;

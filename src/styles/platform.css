@@ -19,6 +19,9 @@ body.home.plat { background: var(--night); color: var(--bone); min-height: 100vh
 .rnav button[aria-current='page'] { background: var(--bone); color: var(--night); }
 .reset { color: var(--mist); border-color: var(--line-d); border-radius: 999px; }
 .reset:hover { color: var(--bone); }
+.ph .lang-switch { border: 1px solid var(--line-d); border-radius: 999px; }
+.ph .lang-switch button { color: var(--mist); border-radius: 999px; }
+.ph .lang-switch button[aria-pressed='true'] { background: rgba(159, 180, 189, .18); color: var(--bone); }
 .ph-note { margin: 0; padding: 6px clamp(16px, 4vw, 40px) 8px; font-size: 12.5px; color: var(--mist-2); border-top: 1px solid var(--line-d); }
 
 .badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--sun); color: #1c1700; font-size: 11px; font-weight: 700; margin-left: 6px; font-variant-numeric: tabular-nums; }
@@ -176,6 +179,7 @@ body.home.plat { background: var(--night); color: var(--bone); min-height: 100vh
 .marks { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
 .marks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; }
 .marks q { flex-basis: 100%; color: #33474f; quotes: '«' '»'; }
+:lang(en) .marks q { quotes: '“' '”'; }
 .mk-s { color: #5f747d; }
 .st { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e3ebee; color: #33474f; }
 .st-pain { background: #fde3e4; color: #a3161f; }
@@ -289,7 +293,8 @@ body.home.plat { background: var(--night); color: var(--bone); min-height: 100vh
   .ph-row { flex-wrap: wrap; gap: 10px; }
   .rnav { order: 3; margin-left: 0; width: 100%; justify-content: space-between; }
   .rnav button { flex: 1; padding: 0 8px; }
-  .reset { margin-left: auto; }
+  .ph .lang-switch { margin-left: auto; }
+  .reset { margin-left: 0; }
   .pf-row { grid-template-columns: 1fr; }
   .crow { flex-direction: column; align-items: stretch; }
   .cab-h { flex-direction: column; align-items: flex-start; }

@@ -103,6 +103,20 @@
 .leaflet footer { font-weight: 600; font-size: 14px; }
 .leaflet footer:empty { display: none; }
 
+/* ---------- Связь с пациентом (прототип платформы) ---------- */
+.c-link { background: var(--paper); color: var(--ink); padding: clamp(88px, 11vw, 150px) 0; }
+.c-link-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(40px, 7vw, 110px); align-items: center; }
+.c-link .title { font-size: clamp(30px, 3.6vw, 52px); max-width: 14ch; margin-bottom: 24px; }
+.c-link .c-link-text > p { color: var(--ink-2); max-width: 48ch; margin-bottom: 32px; }
+.c-link .c-link-text > .c-link-note { margin: 18px 0 0; font-size: 14px; }
+.c-chat { margin: 0; display: grid; gap: 14px; max-width: 440px; }
+.cc-msg { padding: 14px 16px; border-radius: 16px; max-width: 88%; line-height: 1.45; }
+.cc-pt { background: #fff; border: 1px solid var(--line-l); border-bottom-left-radius: 4px; }
+.cc-dr { justify-self: end; background: var(--ink); color: #eef3f5; border-bottom-right-radius: 4px; }
+.cc-who { display: block; font-size: 12.5px; font-weight: 600; opacity: .62; margin-bottom: 6px; }
+.cc-mark { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; margin-bottom: 8px; border-radius: 999px; background: rgba(215, 38, 47, .08); color: var(--red-deep); font-size: 14px; font-weight: 600; }
+.cc-mark b { background: var(--red); color: #fff; border-radius: 999px; padding: 2px 9px; font-size: 13px; }
+
 /* ---------- Подвал ---------- */
 .c-ft { padding-top: clamp(48px, 6vw, 80px); }
 .ft-link { color: var(--bone); text-underline-offset: 4px; }
@@ -110,7 +124,7 @@
 
 @media (max-width: 1020px) {
   .c-hero { padding-top: calc(68px + 40px); }
-  .c-hero-grid, .c-make-grid, .c-leaflet-grid { grid-template-columns: 1fr; }
+  .c-hero-grid, .c-make-grid, .c-leaflet-grid, .c-link-grid { grid-template-columns: 1fr; }
   .c-why-grid { grid-template-columns: 1fr; gap: 36px; }
   .c-preview { position: static; }
   .usb { min-height: 380px; padding-top: 60px; }

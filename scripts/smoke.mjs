@@ -84,6 +84,7 @@ await check('прототип платформы: клиника → пацие�
   const P = `${BASE}/platform.html`, XSS = '<img src=x onerror="document.title=\'XSS\'">';
   const errs = [];
   const watch = (p) => { p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); }); p.on('dialog', (d) => { errs.push('dialog'); d.dismiss(); }); };
+  await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
   // клиника заносит пациента с «опасным» именем
   await page.goto(`${P}#/clinic`);
   await page.fill('#pName', `Пациент ${XSS}`);
@@ -117,8 +118,9 @@ await check('прототип платформы: клиника → пацие�
   if (errs.length) throw new Error('ошибки в других вкладках: ' + errs.slice(0, 3).join(' | '));
 });
 
-await check('прототип платформы: чужое не достаётся следующему (черновики, выход, вход, подменённая база)', async (page) => {
+await check('прототип платформы: чужое не достаётся следующему (черновики, выход, вход, подменённая база)', async (page, ctx) => {
   const P = `${BASE}/platform.html`;
+  await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
   // врач начал писать одному пациенту и перешёл к другому — текст не переносится
   await page.goto(`${P}#/doctor/demo-p-2`);
   await page.fill('#dText', 'Айгуль, у вас периодонтит');
@@ -155,6 +157,49 @@ await check('прототип платформы: чужое не достаёт
     await page.waitForSelector('#app > *');
     if (await page.evaluate(() => document.querySelectorAll('img[src="x"], #app svg[onload]').length + (({}).polluted ? 1 : 0))) throw new Error('подменённая база внедрила разметку');
   }
+});
+
+await check('прототип платформы на трёх языках: в английском нет ни слова по-русски, черновик переживает смену языка', async (page, ctx) => {
+  const P = `${BASE}/platform.html`;
+  await ctx.addInitScript(() => { if (!sessionStorage.getItem('lang-set')) { localStorage.setItem('tish:lang', 'en'); sessionStorage.setItem('lang-set', '1'); } });
+  const CYR = /[А-Яа-яЁёӨөҮүҢң]/;
+  const leftovers = () => page.evaluate((re) => {
+    const r = new RegExp(re);
+    const bad = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) if (r.test(n.nodeValue) && !n.parentElement.closest('.lang-switch')) bad.push(n.nodeValue.trim());
+    for (const el of document.querySelectorAll('[aria-label], [placeholder], [title]')) for (const a of ['aria-label', 'placeholder', 'title']) {
+      const v = el.getAttribute(a); if (v && r.test(v) && !el.closest('.lang-switch')) bad.push(`${a}=${v}`);
+    }
+    return [...new Set(bad)].slice(0, 5);
+  }, CYR.source);
+  for (const h of ['#/', '#/clinic/join', '#/clinic', '#/clinic/doctors', '#/clinic/p/demo-p-1', '#/doctor/demo-p-1', '#/patient/login']) {
+    await page.goto(`${P}${h}`);
+    await page.waitForSelector('#app > *');
+    const bad = await leftovers();
+    if (bad.length) throw new Error(`${h}: по-русски осталось: ${bad.join(' | ')}`);
+  }
+  if (await page.evaluate(() => document.documentElement.lang) !== 'en') throw new Error('lang у страницы не en');
+  // пациент входит — его экран, ответы врача и диагноз тоже на английском
+  await page.fill('#lCode', 'JV-7K3M-Q9XA'); await page.fill('#lPhone', '0700 000 001'); await page.click('button[type=submit]');
+  await page.fill('#lSms', await page.locator('.sms b').textContent()); await page.click('button[type=submit]');
+  await page.waitForSelector('.doc');
+  let bad = await leftovers();
+  if (bad.length) throw new Error(`экран пациента: по-русски осталось: ${bad.join(' | ')}`);
+  if (!/Hello, Bakyt/.test(await page.locator('h1').textContent())) throw new Error('приветствие не на английском');
+  // смена языка на ходу: черновик и экран остаются, подписи — на кыргызском
+  await page.fill('#ptText', 'draft 123');
+  await page.click('.ph .lang-switch button[lang="ky"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'ky');
+  if (await page.locator('#ptText').inputValue() !== 'draft 123') throw new Error('черновик потерялся при смене языка');
+  if (!/Саламатсызбы, Бакыт/.test(await page.locator('h1').textContent())) throw new Error('приветствие не на кыргызском');
+  if (!/Jawview/.test(await page.title())) throw new Error('заголовок вкладки пропал');
+  // страница «Для клиник» ведёт в прототип
+  await page.goto(`${BASE}/clinics.html`);
+  const href = await page.locator('#link a.btn').getAttribute('href');
+  if (href !== './platform.html') throw new Error('нет ссылки на прототип: ' + href);
+  await page.click('#link a.btn');
+  await page.waitForSelector('.hub');
 });
 
 await check('прототип платформы на телефоне (390 px)', async (page) => {
