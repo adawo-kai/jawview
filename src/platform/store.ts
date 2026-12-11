@@ -86,8 +86,8 @@ export interface Db {
   clinics: Clinic[]; staff: Staff[]; patients: Patient[]; msgs: Msg[];
   /** До какого момента прочитана переписка: `${'doctor'|'patient'}:${patientId}` */
   read: Record<string, number>;
-  /** Неверные попытки входа: `c:<код>` и `p:<телефон>` */
-  fails: Record<string, { n: number; until: number }>;
+  /** Неверные попытки входа: `c:<код>` и `p:<телефон>`; at — когда была последняя */
+  fails: Record<string, { n: number; until: number; at: number }>;
   /** Сколько SMS-кодов запрошено на номер с начала окна since */
   sms: Record<string, { n: number; since: number }>;
 }
@@ -116,13 +116,15 @@ export const LIMITS = {
 } as const;
 export const MAX_TRIES = 5;
 export const LOCK_MS = 60_000;
+/** Счётчик ошибок забывается, если ошибок не было столько времени */
+export const FAIL_WINDOW = 15 * 60_000;
 export const SMS_MAX = 3;
 export const SMS_WINDOW = 10 * 60_000;
 const DAY = 86_400_000;
 
 export type ErrCode =
   | 'required' | 'phone' | 'phoneTaken' | 'doctor' | 'clinic' | 'full' | 'patient' | 'message' | 'storage' | 'study'
-  | 'denied' | 'lastAdmin' | 'self' | 'hasPatients' | 'role' | 'visit' | 'when';
+  | 'denied' | 'lastAdmin' | 'self' | 'hasPatients' | 'role' | 'visit' | 'when' | 'phoneOwn';
 export class FormError extends Error {
   constructor(public code: ErrCode) { super(code); }
 }
@@ -220,7 +222,7 @@ export function parseDb(raw: string | null): Db | null {
   if (isObj(x.read)) for (const [k, v] of Object.entries(x.read)) if (/^(doctor|patient):[a-z0-9-]{1,40}$/i.test(k) && pById.has(k.split(':')[1]) && num(v)) read[k] = v;
   const fails: Db['fails'] = {};
   if (isObj(x.fails)) for (const [k, v] of Object.entries(x.fails).slice(-LIMITS.fails)) {
-    if (/^(c:[2-9A-HJKMNP-Z]{8}|p:\+996[1-9]\d{8})$/.test(k) && isObj(v) && num(v.n) && num(v.until)) fails[k] = { n: v.n, until: v.until };
+    if (/^(c:[2-9A-HJKMNP-Z]{8}|p:\+996[1-9]\d{8})$/.test(k) && isObj(v) && num(v.n) && num(v.until)) fails[k] = { n: v.n, until: v.until, at: num(v.at) ? v.at : 0 };
   }
   const sms: Db['sms'] = {};
   if (isObj(x.sms)) for (const [k, v] of Object.entries(x.sms).slice(-LIMITS.sms)) if (phoneOk(k) && isObj(v) && num(v.n) && num(v.since)) sms[k] = { n: v.n, since: v.since };
@@ -395,6 +397,8 @@ export class Store {
    * Вход пациента: код с карточки + телефон, который записала клиника. Ответ одинаковый, если не
    * подошёл код или телефон: по нему нельзя узнать, что код существует. После MAX_TRIES ошибок
    * блокируется и код, и телефон — перебирать коды для известного номера тоже бесполезно.
+   * Таблица ошибок не вытесняет живые записи: если места нет, не принимается никакая попытка —
+   * даже верная, иначе по разнице ответов можно было бы перебирать без счёта.
    */
   patientLogin(codeIn: string, phoneIn: string): LoginResult {
     const code = normCode(String(codeIn ?? '')), phone = normPhone(String(phoneIn ?? ''));
@@ -402,7 +406,7 @@ export class Store {
     const now = this.now();
     this.pruneFails(now);
     const kc = `c:${code}`, kp = `p:${phone}`;
-    const wait = Math.max(this.lockLeft(kc, now), this.lockLeft(kp, now));
+    const wait = Math.max(this.lockLeft(kc, now), this.lockLeft(kp, now), this.roomWait([kc, kp], now));
     if (wait > 0) return { ok: false, reason: 'locked', wait: Math.ceil(wait / 1000) };
     const p = this.db.patients.find((x) => normCode(x.code) === code);
     const c = p && this.clinicById(p.clinicId);
@@ -421,18 +425,23 @@ export class Store {
     const f = this.db.fails[k];
     // счёт ошибок идёт заново после того, как блокировка кончилась
     const n = (f && f.until === 0 ? f.n : 0) + 1;
-    if (n >= MAX_TRIES) { this.db.fails[k] = { n: 0, until: now + LOCK_MS }; return true; }
-    this.db.fails[k] = { n, until: 0 };
+    if (n >= MAX_TRIES) { this.db.fails[k] = { n: 0, until: now + LOCK_MS, at: now }; return true; }
+    this.db.fails[k] = { n, until: 0, at: now };
     return false;
   }
-  /** Истёкшие блокировки больше не нужны; таблица не растёт без предела: первыми уходят счётчики, потом старые блокировки */
+  /** Убираются только отжившие записи: истёкшие блокировки и счётчики без ошибок за FAIL_WINDOW */
   private pruneFails(now: number) {
-    for (const [k, v] of Object.entries(this.db.fails)) if (v.until > 0 && v.until <= now) delete this.db.fails[k];
-    let over = Object.keys(this.db.fails).length - (LIMITS.fails - 2);
-    for (const pass of [0, 1]) for (const [k, v] of Object.entries(this.db.fails)) {
-      if (over <= 0) return;
-      if (pass === 1 || v.until === 0) { delete this.db.fails[k]; over--; }
+    for (const [k, v] of Object.entries(this.db.fails)) {
+      if (v.until > 0 ? v.until <= now : now - v.at >= FAIL_WINDOW) delete this.db.fails[k];
     }
+  }
+  /** Сколько ждать, пока в таблице ошибок освободится место для новых ключей (0 — место есть) */
+  private roomWait(keys: string[], now: number): number {
+    const need = keys.filter((k) => !this.db.fails[k]).length;
+    const vals = Object.values(this.db.fails);
+    if (vals.length + need <= LIMITS.fails) return 0;
+    const free = vals.map((v) => (v.until > 0 ? v.until : v.at + FAIL_WINDOW)).sort((x, y) => x - y);
+    return Math.max(1000, (free[vals.length + need - LIMITS.fails - 1] ?? now + FAIL_WINDOW) - now);
   }
   /**
    * Вход сотрудника — по телефону и SMS-коду. staffId = null, если такого активного сотрудника нет:
@@ -449,9 +458,10 @@ export class Store {
     if (!phoneOk(phone)) throw new FormError('phone');
     const now = this.now();
     for (const [k, v] of Object.entries(this.db.sms)) if (now - v.since >= SMS_WINDOW) delete this.db.sms[k];
-    const keys = Object.keys(this.db.sms);
-    if (keys.length >= LIMITS.sms) for (const k of keys.slice(0, keys.length - LIMITS.sms + 1)) delete this.db.sms[k];
     const r = this.db.sms[phone];
+    // счётчики внутри окна не вытесняются: иначе лимит обходился бы запросами на чужие номера
+    const vals = Object.values(this.db.sms);
+    if (!r && vals.length >= LIMITS.sms) return { ok: false, wait: Math.max(1, Math.ceil((Math.min(...vals.map((v) => v.since)) + SMS_WINDOW - now) / 1000)) };
     const cur = r && now - r.since < SMS_WINDOW ? r : { n: 0, since: now };
     if (cur.n >= SMS_MAX) return { ok: false, wait: Math.ceil((cur.since + SMS_WINDOW - now) / 1000) };
     this.db.sms[phone] = { n: cur.n + 1, since: cur.since };
@@ -480,7 +490,11 @@ export class Store {
     const { s } = this.asStaff(a);
     return this.db.staff.filter((x) => x.clinicId === s.clinicId)
       .sort((x, y) => Number(y.active) - Number(x.active) || x.createdAt - y.createdAt)
-      .map((x) => (x.id === s.id ? { ...x, templates: [...x.templates] } : { ...x, phone: s.admin ? x.phone : maskPhone(x.phone), templates: [] }));
+      .map((x) => this.staffView(s, x));
+  }
+  /** Сотрудник глазами коллеги: копия; чужие быстрые ответы пусты, телефон целиком — только администратору */
+  private staffView(viewer: Staff, x: Staff): Staff {
+    return x.id === viewer.id ? { ...x, templates: [...x.templates] } : { ...x, phone: viewer.admin ? x.phone : maskPhone(x.phone), templates: [] };
   }
   /** Активные врачи клиники — кому можно назначить пациента */
   doctors(a: Actor): Staff[] { return this.team(a).filter((x) => x.active && x.doctor); }
@@ -525,7 +539,7 @@ export class Store {
         p, stage: st.stage, waitSince: st.waitSince, last: this.lastOf(p),
         unread: chat ? this.unreadFor(p, 'doctor') : 0,
         marks: lastMarks?.kind === 'marks' ? new Map(lastMarks.marks.map((m) => [m.fdi, m.status])) : undefined,
-        doctor: this.staffById(p.doctorId),
+        doctor: ((d) => d && this.staffView(s, d))(this.staffById(p.doctorId)),
       });
     }
     return out.sort((x, y) => y.last - x.last);
@@ -554,11 +568,15 @@ export class Store {
     const p = a.t === 'patient' ? this.chatOf(a, pid).p : this.visiblePatient(a, pid).p;
     return this.stageOf(p);
   }
-  /** Приёмы: время и статус без переписки — администратору всей клиники, врачу его пациентов, пациенту свои */
+  /**
+   * Приёмы: время и статус без переписки — администратору всей клиники, врачу его пациентов,
+   * пациенту свои. Причина «не смогу прийти» — слова пациента: её видит только лечащий врач.
+   */
   appointments(a: Actor, f: { doctorId?: string; patientId?: string } = {}): Appt[] {
     let pts: Patient[];
-    if (a.t === 'patient') pts = [this.asPatient(a).p];
-    else { const { s } = this.asStaff(a); pts = this.db.patients.filter((p) => this.sees(s, p)); }
+    let reads: (p: Patient) => boolean;
+    if (a.t === 'patient') { pts = [this.asPatient(a).p]; reads = () => true; }
+    else { const { s } = this.asStaff(a); pts = this.db.patients.filter((p) => this.sees(s, p)); reads = (p) => this.chats(s, p); }
     const out: Appt[] = [];
     for (const p of pts) {
       if (f.patientId && p.id !== f.patientId) continue;
@@ -566,7 +584,7 @@ export class Store {
         if (m.kind !== 'visit') continue;
         const doctorId = m.by ?? p.doctorId;
         if (f.doctorId && doctorId !== f.doctorId) continue;
-        out.push({ id: m.id, patientId: p.id, doctorId, when: m.when, at: Date.parse(m.when), status: m.status, note: m.note });
+        out.push({ id: m.id, patientId: p.id, doctorId, when: m.when, at: Date.parse(m.when), status: m.status, note: reads(p) ? m.note : '' });
       }
     }
     return out.sort((x, y) => x.at - y.at);
@@ -615,8 +633,10 @@ export class Store {
     if (c.status === 'review' && f.license !== undefined) c.license = clip(f.license, LIMITS.license);
     this.save();
   }
+  /** Добавлять сотрудников — после проверки клиники (иначе любой мог бы проверять, чей номер занят) */
   addStaff(a: Actor, f: StaffForm): Staff {
-    const { s } = this.admin(a);
+    const { s, c } = this.admin(a);
+    if (c.status !== 'active') throw new FormError('clinic');
     if (this.db.staff.filter((x) => x.clinicId === s.clinicId).length >= LIMITS.staffPerClinic || this.db.staff.length >= LIMITS.staff) throw new FormError('full');
     const name = need(f.name, LIMITS.name), phone = phoneOf(f.phone);
     if (!f.doctor && !f.admin) throw new FormError('role');
@@ -636,6 +656,8 @@ export class Store {
     const name = need(f.name, LIMITS.name), phone = phoneOf(f.phone);
     if (!f.doctor && !f.admin) throw new FormError('role');
     if (x.id === s.id && !f.admin) throw new FormError('self');
+    // по номеру входят: сменив его коллеге, администратор вошёл бы под ним
+    if (x.id !== s.id && phone !== x.phone) throw new FormError('phoneOwn');
     if (x.admin && !f.admin && x.active && this.activeAdmins(x.clinicId) <= 1) throw new FormError('lastAdmin');
     if (x.doctor && !f.doctor && this.hasPatients(x.id)) throw new FormError('hasPatients');
     if (this.phoneTaken(phone, x.id)) throw new FormError('phoneTaken');

@@ -9,18 +9,19 @@ import '../styles/platform.css';
 import '../styles/patient.css';
 import { initI18n, onLang, t } from '../shared/i18n';
 import { PATIENT_KEEP_MS, PATIENT_SESSION_KEY, parsePatientSession, patientAlive, type PatientSession } from '../platform/auth';
+import { codeStep, requestSms, type SmsStep } from '../platform/otp-ui';
 import { $, day, h, when } from '../platform/dom';
 import { icon, type IconName } from '../platform/icons';
 import { status, symptom, toothName } from '../platform/labels';
 import {
-  DB_KEY, DEMO, DEMO_STUDY, MARK_STATUSES, PATIENT_NOTIFY, SYMPTOMS, Store, browserBackend, fmtPhone, localDate, marksFromViewerNotes, normCode,
+  DB_KEY, DEMO, DEMO_STUDY, MARK_STATUSES, PATIENT_NOTIFY, SYMPTOMS, Store, browserBackend, fmtPhone, localDate, marksFromViewerNotes, normCode, normPhone,
   viewerNotesKey, type Actor, type Clinic, type DoctorCard, type Mark, type MarkStatus, type Msg, type Patient, type Symptom,
 } from '../platform/store';
 import { registerPlatformStrings } from '../platform/strings';
 import { toothChart } from '../platform/teeth';
 import { dxCard, marksList, preview, threadView, visitCard, type VisitMsg } from '../platform/thread';
 import {
-  L, area, avatar, checkbox, checked, clearAllErrs, clearDrafts, clearErr, closeDialogs, download, draft, drafts, empty, errBox, errText, field,
+  L, area, avatar, checkbox, checked, clearAllErrs, clearDrafts, clearErr, clearToasts, closeDialogs, download, draft, drafts, empty, errBox, errText, field,
   firstName, icsEvent, input, langPicker, openDialog, radios, showErr, swap, toast,
 } from '../platform/ui';
 import { registerPatientStrings } from './strings';
@@ -33,8 +34,10 @@ const store = new Store(browserBackend(localStorage));
 const app = $('app')!;
 
 // ---------- Сеанс ----------
-// Во вкладке (sessionStorage) — пока она открыта, 12 часов; «не выходить на этом устройстве» —
-// localStorage на 30 дней. Новый код из клиники закрывает все прежние входы (cv ≠ codeAt).
+// Во вкладке (sessionStorage) — 30 минут без действий и не дольше 12 часов: браузер восстанавливает
+// закрытую вкладку вместе с её хранилищем, и следующий человек не должен попасть в чужой кабинет.
+// «Не выходить на этом устройстве» — localStorage на 30 дней. Новый код из клиники закрывает все
+// прежние входы (cv ≠ codeAt).
 function readSession(): PatientSession | null {
   try { return parsePatientSession(sessionStorage.getItem(PATIENT_SESSION_KEY)) ?? parsePatientSession(localStorage.getItem(PATIENT_SESSION_KEY)); } catch { return null; }
 }
@@ -50,7 +53,8 @@ const alive = () => !!session && patientAlive(session, store.patientCodeAt(sessi
 
 /** Забыть всё, что вкладка помнит о пациенте: на общем компьютере следующий не увидит чужого */
 function forget() {
-  closeDialogs();
+  closeDialogs(); clearToasts();
+  pending = null;
   drafts.clear(); clearAllErrs();
   markDraft.clear(); markGone.clear(); pickFdi = 0; draftFor = ''; chatSince = null;
 }
@@ -75,7 +79,37 @@ const section = (title: string, ...kids: (Node | null)[]) => h('section', { clas
 
 // ---------- Вход ----------
 let loginNote = '';
+/**
+ * Код с карточки и телефон подошли — остаётся код из SMS. Карточку и номер знает и клиника,
+ * а SMS приходит только на телефон пациента: без него сотрудник не войдёт в чужой кабинет.
+ * cv — версия кода на момент первого шага: перевыпуск кода тем временем не даст войти.
+ */
+let pending: (SmsStep & { pid: string; keep: boolean; cv: number }) | null = null;
+function codeView(pd: NonNullable<typeof pending>) {
+  return h('div', { class: 'pt-page pt-login pt-code' },
+    h('div', { class: 'login-main' }, ...codeStep({
+      s: pd, id: 'l-otp', title: t('pt.login.codeTitle'), back: t('pl.back'),
+      onOk: () => {
+        pending = null;
+        const a: Actor = { t: 'patient', id: pd.pid };
+        const now = Date.now();
+        session = { pid: pd.pid, at: now, seen: now, keep: pd.keep, cv: pd.cv };
+        if (!alive()) { session = null; showErr('l-err', t('pt.err.wrong')); go('#/login'); return; }
+        store.join(a);
+        saveSession(session);
+        clearDrafts('l-code', 'l-phone', 'l-keep');
+        loginNote = '';
+        go('#/');
+      },
+      onRestart: (msg) => { pending = null; if (msg) showErr('l-err', msg); go('#/login'); focusSoon('l-submit'); },
+      resend: () => {
+        const o = requestSms(store, pd.phone, 'l-otp-err');
+        if (o) { pending = { ...pd, otp: o, sentAt: Date.now() }; go('#/login'); focusSoon('l-otp'); }
+      },
+    })));
+}
 function loginView() {
+  if (pending) return codeView(pending);
   const submit = (e: Event) => {
     e.preventDefault();
     clearErr('l-err');
@@ -84,13 +118,15 @@ function loginView() {
       showErr('l-err', r.reason === 'format' ? t('pt.err.format') : r.reason === 'locked' ? t('pt.err.locked', { s: r.wait ?? 60 }) : t('pt.err.wrong'));
       return;
     }
-    const a: Actor = { t: 'patient', id: r.patientId };
-    store.join(a);
-    session = { pid: r.patientId, at: Date.now(), keep: checked('l-keep'), cv: store.patientCodeAt(r.patientId)! };
-    saveSession(session);
-    clearDrafts('l-code', 'l-phone', 'l-keep');
-    loginNote = '';
-    go('#/');
+    const phone = normPhone(val('l-phone'));
+    const cv = store.patientCodeAt(r.patientId);
+    if (!phone || cv === undefined) { showErr('l-err', t('pt.err.wrong')); return; }
+    const o = requestSms(store, phone, 'l-err');
+    if (!o) return;
+    pending = { phone, otp: o, sentAt: Date.now(), pid: r.patientId, keep: checked('l-keep'), cv };
+    clearDrafts('l-otp');
+    go('#/login');
+    focusSoon('l-otp');
   };
   const fill = (code: string, phone: string) => {
     drafts.set('l-code', code); drafts.set('l-phone', fmtPhone(phone));
@@ -474,6 +510,14 @@ addEventListener('storage', (e) => {
   else if (e.key?.startsWith('tish:notes:') && route() === 'home') render();
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && route() === 'chat') render(); });
+// действия человека продлевают сеанс во вкладке (не чаще раза в 15 секунд); истечение — раз в 10 секунд
+function touch() {
+  if (!session || session.keep) return;
+  const now = Date.now();
+  if (now - session.seen > 15_000 && alive()) { session.seen = now; saveSession(session); }
+}
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) addEventListener(ev, touch, { passive: true, capture: true });
+setInterval(() => { if (session && !alive()) render(true); }, 10_000);
 // вернулись из просмотрщика с новыми отметками
 addEventListener('focus', () => { if (route() === 'home') render(); });
 onLang(() => render());

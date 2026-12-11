@@ -3,20 +3,17 @@
 // «Телефон (прототип)». Ответ формы одинаковый для любого номера — по нему нельзя узнать,
 // работает ли человек в клинике.
 import { lang, t } from '../shared/i18n';
-import { checkOtp, newOtp, OTP_TRIES, type Otp } from '../platform/auth';
 import { $, h } from '../platform/dom';
 import { icon } from '../platform/icons';
-import { DEMO, fmtPhone, maskPhone, normPhone, type RegForm } from '../platform/store';
+import { codeStep, requestSms as smsFor, type SmsStep } from '../platform/otp-ui';
+import { DEMO, fmtPhone, normPhone, type RegForm } from '../platform/store';
 import { cities } from '../platform/strings';
 import { L, checkbox, checked, clearDrafts, clearErr, draft, drafts, errBox, errText, field, input, select, showErr, toast } from '../platform/ui';
 import { go, signIn, store, type OutReason } from './ctx';
 
-const RESEND_MS = 30_000;
 const val = (id: string) => ($(id) as HTMLInputElement | null)?.value ?? draft(id);
 const focusSoon = (id: string) => requestAnimationFrame(() => $(id)?.focus());
 
-/** Шаг SMS: общий для входа и регистрации */
-interface SmsStep { phone: string; otp: Otp; sentAt: number }
 let login: (SmsStep & { sid: string | null }) | null = null;
 let reg: { step: 1 | 2 | 3; sms?: SmsStep } = { step: 1 };
 /** Почему показан экран входа: сеанс истёк, доступ отключили, вышли здесь или в другой вкладке */
@@ -32,52 +29,14 @@ const shell = (...kids: (Node | null)[]) => h('div', { class: 'auth' },
     h('p', {}, t('st.brand'))),
   h('div', { class: 'auth-card' }, ...kids));
 
-/** «Телефон» прототипа: что пришло бы по SMS */
-function phoneBubble(s: SmsStep, valid: boolean) {
-  return h('div', { class: 'sms', role: 'status' },
-    h('p', { class: 'sms-k' }, icon('phone'), t('st.sms.proto', { p: fmtPhone(s.phone) })),
-    valid ? h('p', { class: 'sms-t' }, t('st.sms.text'), ' ', h('b', { class: 'mono' }, s.otp.code)) : h('p', { class: 'sms-t' }, t('st.sms.none')));
-}
-
-function codeStep(o: { s: SmsStep; valid: boolean; id: string; onOk: () => void; onRestart: (msg?: string) => void; resend: () => void; title: string }) {
-  const submit = (e: Event) => {
-    e.preventDefault();
-    clearErr(`${o.id}-err`);
-    const r = checkOtp(o.s.otp, val(o.id), Date.now());
-    if (r === 'ok') { clearDrafts(o.id); o.onOk(); return; }
-    if (r === 'wrong') { showErr(`${o.id}-err`, t('st.code.wrong', { n: OTP_TRIES - o.s.otp.tries })); drafts.set(o.id, ''); const el = $(o.id) as HTMLInputElement | null; if (el) { el.value = ''; el.focus(); } return; }
-    // код больше не годится — назад к номеру, с объяснением там
-    o.onRestart(t(r === 'expired' ? 'st.code.expired' : 'st.code.spent'));
-  };
-  const wait = Math.ceil((o.s.sentAt + RESEND_MS - Date.now()) / 1000);
-  return [
-    h('h1', { tabindex: -1 }, o.title),
-    h('p', { class: 'lead' }, t('st.code.sent', { p: maskPhone(o.s.phone) })),
-    phoneBubble(o.s, o.valid),
-    h('form', { class: 'form', onsubmit: submit, novalidate: true },
-      field(t('st.code.label'), input(o.id, { required: true, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, pattern: '[0-9 ]*', class: 'otp-in', placeholder: '••••••' })),
-      errBox(`${o.id}-err`),
-      h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, t('st.code.submit'))),
-    h('div', { class: 'auth-links' },
-      h('button', { type: 'button', class: 'btn btn-text', onclick: () => o.onRestart() }, t('st.code.change')),
-      wait > 0 ? h('span', { class: 'muted' }, t('st.code.resendIn', { s: wait })) : h('button', { type: 'button', class: 'btn btn-text', onclick: o.resend }, t('st.code.resend'))),
-    h('p', { class: 'muted small' }, t('st.code.tries', { n: OTP_TRIES })),
-  ];
-}
-
-/** Запросить SMS: не больше трёх за 10 минут на номер */
-function requestSms(phone: string, errId: string): Otp | null {
-  const r = store.smsRequest(phone);
-  if (!r.ok) { showErr(errId, t('st.err.sms', { m: Math.ceil(r.wait / 60) })); return null; }
-  return newOtp(true, Date.now());
-}
+const requestSms = (phone: string, errId: string) => smsFor(store, phone, errId);
 
 // ---------- Вход ----------
 export function loginView() {
   if (login) {
     const l = login;
     return shell(...codeStep({
-      s: l, valid: l.sid !== null, id: 'a-code', title: t('st.login.codeTitle'),
+      s: l, id: 'a-code', title: t('st.login.codeTitle'), back: t('st.code.change'), none: t('st.sms.none'),
       onOk: () => {
         if (!l.sid) return; // сюда не попасть: код для неизвестного номера не подходит
         signIn(l.sid);
@@ -146,7 +105,7 @@ export function registerView() {
   if (reg.step === 3 && reg.sms) {
     const s = reg.sms;
     return shell(progress, ...codeStep({
-      s, valid: true, id: 'r-code', title: t('st.reg.codeTitle'),
+      s, id: 'r-code', title: t('st.reg.codeTitle'), back: t('st.code.change'),
       onOk: () => {
         try {
           const r = store.registerClinic(regForm());

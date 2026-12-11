@@ -107,6 +107,11 @@ async function staffLogin(page, phone) {
 async function patientLogin(page, code, phone) {
   await page.goto(`${PT}#/login`);
   await page.fill('#l-code', code); await page.fill('#l-phone', phone); await page.click('#l-submit');
+  // код с карточки и телефон знает и клиника — без кода из SMS входа нет
+  await page.waitForSelector('.sms-t b');
+  if (await page.evaluate(() => sessionStorage.getItem('jv:patient:session') || localStorage.getItem('jv:patient:session'))) throw new Error('кабинет открылся без кода из SMS');
+  await page.fill('#l-otp', (await page.textContent('.sms-t b')).trim());
+  await page.click('#l-otp-submit');
   await page.waitForSelector('.pt-hero');
 }
 const noInjection = async (p) => {
@@ -172,6 +177,11 @@ await check('платформа: кто что видит — администр
   const text = await page.textContent('#app');
   if (/Болит третий день|Посмотрел снимок/.test(text)) throw new Error('администратор видит переписку');
   if (await page.locator('.tchart, .marks').count()) throw new Error('администратор видит отметки пациента');
+  // номер коллеги администратор не меняет: по нему входят
+  await page.goto(`${ST}#/team`);
+  await page.click('[data-k=se-demo-dr-2]');
+  if ((await page.locator('#sf-phone').getAttribute('readonly')) === null) throw new Error('номер коллеги можно изменить');
+  await page.keyboard.press('Escape');
   await page.click('.side-out');
   await staffLogin(page, '0700 000 012'); // Нурия: врач, не администратор
   await page.goto(`${ST}#/p/demo-p-1`);

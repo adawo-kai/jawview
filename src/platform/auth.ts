@@ -50,8 +50,9 @@ export function checkOtp(o: Otp, input: string, now: number): OtpResult {
 // ---------- Сеансы ----------
 // Сотрудник: сеанс общий для вкладок приложения (localStorage) и кончается после 30 минут без
 // действий и не позже чем через 12 часов — компьютер в регистратуре общий; выход в одной вкладке
-// закрывает все. Пациент: во вкладке, а если он сам попросил «не выходить на
-// этом устройстве» — в localStorage на 30 дней. Перевыпуск кода клиникой закрывает все сеансы
+// закрывает все. Пациент: во вкладке — тоже 30 минут без действий (закрытую вкладку браузер
+// восстанавливает вместе с хранилищем), а если он сам попросил «не выходить на этом
+// устройстве» — в localStorage на 30 дней. Перевыпуск кода клиникой закрывает все сеансы
 // пациента, начатые раньше (карточку потеряли — старый вход больше не действует).
 
 export const STAFF_SESSION_KEY = 'jv:staff:session';
@@ -62,8 +63,8 @@ export const PATIENT_MAX_MS = 12 * 3_600_000;
 export const PATIENT_KEEP_MS = 30 * 86_400_000;
 
 export interface StaffSession { sid: string; at: number; seen: number }
-/** cv — «версия» кода (codeAt пациента) на момент входа: перевыпуск кода её меняет */
-export interface PatientSession { pid: string; at: number; keep: boolean; cv: number }
+/** cv — «версия» кода (codeAt пациента) на момент входа: перевыпуск кода её меняет; seen — последнее действие */
+export interface PatientSession { pid: string; at: number; seen: number; keep: boolean; cv: number }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const id = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9-]{1,40}$/i.test(x);
@@ -80,7 +81,7 @@ export function parsePatientSession(raw: string | null): PatientSession | null {
   if (!raw) return null;
   try {
     const x: unknown = JSON.parse(raw);
-    return isObj(x) && id(x.pid) && num(x.at) && typeof x.keep === 'boolean' && num(x.cv) ? { pid: x.pid, at: x.at, keep: x.keep, cv: x.cv } : null;
+    return isObj(x) && id(x.pid) && num(x.at) && num(x.seen) && typeof x.keep === 'boolean' && num(x.cv) ? { pid: x.pid, at: x.at, seen: x.seen, keep: x.keep, cv: x.cv } : null;
   } catch { return null; }
 }
 
@@ -88,6 +89,7 @@ export function parsePatientSession(raw: string | null): PatientSession | null {
 export const staffAlive = (s: StaffSession, now: number) =>
   s.at <= now + 60_000 && s.seen <= now + 60_000 && now - s.seen < IDLE_MS && now - s.at < STAFF_MAX_MS;
 
-/** Сеанс пациента: код с тех пор не перевыпускали и срок не истёк */
+/** Сеанс пациента: код с тех пор не перевыпускали, срок не истёк, во вкладке — были действия за 30 минут */
 export const patientAlive = (s: PatientSession, codeAt: number | undefined, now: number) =>
-  codeAt !== undefined && s.cv === codeAt && s.at <= now + 60_000 && now - s.at < (s.keep ? PATIENT_KEEP_MS : PATIENT_MAX_MS);
+  codeAt !== undefined && s.cv === codeAt && s.at <= now + 60_000 && s.seen <= now + 60_000
+  && now - s.at < (s.keep ? PATIENT_KEEP_MS : PATIENT_MAX_MS) && (s.keep || now - s.seen < IDLE_MS);

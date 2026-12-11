@@ -14,7 +14,7 @@ import { icon, type IconName } from '../platform/icons';
 import { role } from '../platform/labels';
 import { DB_KEY, isId, type Actor } from '../platform/store';
 import { registerPlatformStrings } from '../platform/strings';
-import { L, avatar, clearAllErrs, closeDialogs, drafts, langPicker, swap, toast } from '../platform/ui';
+import { L, avatar, clearAllErrs, clearToasts, closeDialogs, drafts, langPicker, swap, toast } from '../platform/ui';
 import { clinicView, teamView } from './admin';
 import { actor, badge, ctx, go, hasSession, outReason, reread, signOut, store, touch } from './ctx';
 import { loginView, registerView, resetAuth, setOutNote } from './login';
@@ -107,12 +107,15 @@ function tabbar(a: Actor, r: Route) {
 // ---------- Вход и выход ----------
 /** Забыть всё, что вкладка помнит о прежнем сеансе: черновики, ошибки, фильтры, незаконченный вход */
 function forget() {
-  closeDialogs();
+  closeDialogs(); clearToasts();
   drafts.clear(); clearAllErrs();
   resetAuth(); resetCompose(); resetFilters();
 }
 let wasIn = false;
+/** Чей экран сейчас нарисован: сменился сотрудник (вход в другой вкладке) — прежнее забывается */
+let shownSid: string | null = null;
 function logout() {
+  shownSid = null;
   signOut();
   forget();
   setOutNote('bye');
@@ -149,6 +152,7 @@ function render(fresh = false) {
       const why = outReason();
       signOut();
       forget();
+      shownSid = null;
       setOutNote(why ?? (wasIn ? 'other' : null));
       wasIn = false;
     }
@@ -161,6 +165,11 @@ function render(fresh = false) {
     return;
   }
   wasIn = true;
+  if (shownSid !== a.id) {
+    // в фоновой вкладке мог остаться открытым диалог, черновик или поиск прежнего сотрудника
+    if (shownSid !== null) { forget(); fresh = true; }
+    shownSid = a.id;
+  }
   const { s } = store.staffMe(a);
   if (r.page === 'login' || r.page === 'register' || (r.page === 'inbox' && !s.doctor)) { history.replaceState(null, '', '#/'); r = { page: 'today' }; fresh = true; }
   if (r.page === 'inbox' && r.id) {

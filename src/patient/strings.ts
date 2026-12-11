@@ -27,6 +27,7 @@ const PT: Record<string, Entry> = {
   'login.keep': e('Бул түзмөктөн чыкпоо', 'Не выходить на этом устройстве', 'Keep me signed in on this device'),
   'login.keepH': e('30 күн. Бөтөн же жалпы компьютерде белгилебеңиз.', '30 дней. Не отмечайте на чужом или общем компьютере.', 'For 30 days. Don’t tick this on a shared or someone else’s computer.'),
   'login.submit': e('Кирүү', 'Войти', 'Sign in'),
+  'login.codeTitle': e('Кирүүнү ырастаңыз', 'Подтвердите вход', 'Confirm it’s you'),
   'login.demo': e('Прототип: демо-бейтап болуп кирүү', 'Прототип: войти как демо-пациент', 'Prototype: sign in as a demo patient'),
   'login.demo1': e('Корутунду бар, кабыл алуу ырасталган', 'Есть заключение, приём подтверждён', 'Has a conclusion and a confirmed visit'),
   'login.demo2': e('Дарыгер кабыл алууга чакырат', 'Врач приглашает на приём', 'The dentist invites them in'),

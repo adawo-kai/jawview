@@ -3,7 +3,7 @@
 // показать пациенту чужое, врачу — чужих пациентов, а администратору — переписку.
 import { describe, expect, it } from 'vitest';
 import {
-  DB_KEY, DEMO, DEMO_CLINIC, DEMO_STUDY, FormError, LIMITS, LOCK_MS, MAX_TRIES, SMS_MAX, SMS_WINDOW, Store,
+  DB_KEY, DEMO, DEMO_CLINIC, DEMO_STUDY, FAIL_WINDOW, FormError, LIMITS, LOCK_MS, MAX_TRIES, SMS_MAX, SMS_WINDOW, Store,
   fmtPhone, localDate, maskPhone, newCode, normCode, normPhone, parseDb, seed, type Actor, type Backend, type RegForm,
 } from '../src/platform/store';
 import {
@@ -200,19 +200,42 @@ describe('вход пациента: код с карточки и телефо�
     for (let i = 0; i < MAX_TRIES; i++) s.patientLogin('JV-7K3M-Q9XA', '0700000099');
     expect(new Store(b, c.now).patientLogin('JV-7K3M-Q9XA', '0700000001')).toMatchObject({ reason: 'locked' });
   });
-  it('перебор разных кодов не раздувает таблицу ошибок, истёкшие блокировки убираются', () => {
+  it('перебор разных кодов не раздувает таблицу ошибок; отжившие записи убираются', () => {
     const { s, c } = fresh();
     for (let i = 0; i < 500; i++) s.patientLogin(newCode(), `0700${String(100000 + i)}`);
     expect(Object.keys(s.db.fails).length).toBeLessThanOrEqual(LIMITS.fails);
-    for (let i = 0; i < MAX_TRIES; i++) s.patientLogin('JV-7K3M-Q9XA', '0700000099');
-    c.t += LOCK_MS + 1;
-    s.patientLogin('JV-2222-2222', '0700000098');
-    expect(s.db.fails['c:7K3MQ9XA']).toBeUndefined();
+    c.t += FAIL_WINDOW;
+    expect(s.patientLogin('JV-7K3M-Q9XA', '0700000001')).toMatchObject({ ok: true });
+    expect(Object.keys(s.db.fails)).toEqual([]);
+  });
+  it('мусорные попытки не вытесняют счётчик: подбор телефона к известному коду всё равно упирается в блокировку', () => {
+    const { s } = fresh();
+    for (let i = 1; i < MAX_TRIES; i++) expect(s.patientLogin('JV-7K3M-Q9XA', `0700${String(200000 + i)}`)).toMatchObject({ reason: 'wrong' });
+    for (let i = 0; i < 150; i++) s.patientLogin(newCode(), `0700${String(300000 + i)}`);
+    expect(s.db.fails['c:7K3MQ9XA']).toMatchObject({ n: MAX_TRIES - 1 });
+    expect(s.patientLogin('JV-7K3M-Q9XA', '0700000098')).toMatchObject({ reason: 'locked' });
+    // и верный телефон во время блокировки не пускает
+    expect(s.patientLogin('JV-7K3M-Q9XA', '0700000001')).toMatchObject({ reason: 'locked' });
+  });
+  it('таблица ошибок полна — не принимается никакая попытка, даже верная: иначе ответ выдавал бы угаданное', () => {
+    const { s } = fresh();
+    for (let i = 0; i < 500; i++) s.patientLogin(newCode(), `0700${String(100000 + i)}`);
+    let hits = 0;
+    for (let i = 0; i < 41; i++) if (s.patientLogin('JV-7K3M-Q9XA', i === 40 ? '0700000001' : `0700${String(400000 + i)}`).ok) hits++;
+    expect(hits).toBe(0);
+    const r = s.patientLogin('JV-7K3M-Q9XA', '0700000001');
+    expect(r).toMatchObject({ ok: false, reason: 'locked' });
+    expect(!r.ok && r.wait! > 0 && r.wait! <= FAIL_WINDOW / 1000).toBe(true);
+    // блокировки внутри таблицы тоже не вытесняются
+    const { s: s2 } = fresh();
+    for (let i = 0; i < MAX_TRIES; i++) s2.patientLogin('JV-7K3M-Q9XA', '0700000099');
+    for (let i = 0; i < 500; i++) s2.patientLogin(newCode(), `0700${String(100000 + i)}`);
+    expect(s2.db.fails['c:7K3MQ9XA']?.until).toBeGreaterThan(0);
   });
   it('новый код: старый перестаёт работать, прежние входы закрываются', () => {
     const { s, c } = fresh();
     const cv = s.patientCodeAt('demo-p-1')!;
-    const sess = { pid: 'demo-p-1', at: c.t, keep: true, cv };
+    const sess = { pid: 'demo-p-1', at: c.t, seen: c.t, keep: true, cv };
     expect(patientAlive(sess, s.patientCodeAt('demo-p-1'), c.t)).toBe(true);
     expect(code(() => s.reissueCode(NURIYA, 'demo-p-1'))).toBe('denied');
     const fresh2 = s.reissueCode(AIBEK, 'demo-p-1');
@@ -243,6 +266,16 @@ describe('вход сотрудника: телефон и SMS-код', () => {
     c.t += SMS_WINDOW;
     expect(s.smsRequest('+996700000011')).toEqual({ ok: true });
     expect(code(() => s.smsRequest('0700000011'))).toBe('phone');
+  });
+  it('лимит SMS не обойти запросами на сотни других номеров', () => {
+    const { s, c } = fresh();
+    for (let i = 0; i < SMS_MAX; i++) s.smsRequest('+996700000012');
+    for (let i = 0; i < 300; i++) s.smsRequest(`+996701${String(100000 + i)}`);
+    expect(s.smsRequest('+996700000012')).toMatchObject({ ok: false });
+    // таблица полна — новый номер ждёт, пока освободится место, а не вытесняет чужой счётчик
+    expect(s.smsRequest('+996702000000')).toMatchObject({ ok: false });
+    c.t += SMS_WINDOW;
+    expect(s.smsRequest('+996702000000')).toEqual({ ok: true });
   });
   it('одноразовый код: 6 цифр, три попытки, 5 минут', () => {
     const o = newOtp(true, 0);
@@ -280,16 +313,21 @@ describe('сеансы', () => {
     expect(staffAlive({ sid: 'a', at: now - STAFF_MAX_MS, seen: now }, now)).toBe(false);
     expect(staffAlive({ sid: 'a', at: now + 3_600_000, seen: now }, now)).toBe(false); // «из будущего» — подделка
   });
-  it('сеанс пациента: на вкладку 12 часов, «не выходить» — 30 дней, перевыпуск кода закрывает', () => {
-    expect(parsePatientSession('{"pid":"demo-p-1","at":1,"keep":true,"cv":5}')).toEqual({ pid: 'demo-p-1', at: 1, keep: true, cv: 5 });
-    for (const raw of ['{"pid":"demo-p-1","at":1,"keep":"yes","cv":5}', '{"pid":"demo-p-1","at":1,"keep":true}', '{"pid":"../x","at":1,"keep":true,"cv":1}']) {
+  it('сеанс пациента: на вкладку — 30 минут без действий и не больше 12 часов, «не выходить» — 30 дней, перевыпуск кода закрывает', () => {
+    expect(parsePatientSession('{"pid":"demo-p-1","at":1,"seen":2,"keep":true,"cv":5}')).toEqual({ pid: 'demo-p-1', at: 1, seen: 2, keep: true, cv: 5 });
+    for (const raw of ['{"pid":"demo-p-1","at":1,"seen":1,"keep":"yes","cv":5}', '{"pid":"demo-p-1","at":1,"seen":1,"keep":true}',
+      '{"pid":"../x","at":1,"seen":1,"keep":true,"cv":1}', '{"pid":"demo-p-1","at":1,"keep":true,"cv":5}']) {
       expect(parsePatientSession(raw)).toBeNull();
     }
-    const ps = { pid: 'demo-p-1', at: now - 1000, keep: false, cv: 5 };
+    const ps = { pid: 'demo-p-1', at: now - 1000, seen: now - 1000, keep: false, cv: 5 };
+    // закрытую вкладку браузер восстанавливает с хранилищем: без действий 30 минут — вход закрыт
+    expect(patientAlive({ ...ps, seen: now - IDLE_MS }, 5, now)).toBe(false);
+    expect(patientAlive({ ...ps, seen: now - IDLE_MS, keep: true }, 5, now)).toBe(true);
+    expect(patientAlive({ ...ps, seen: now + 3_600_000 }, 5, now)).toBe(false);
     expect(patientAlive(ps, 5, now)).toBe(true);
     expect(patientAlive(ps, 6, now)).toBe(false);
     expect(patientAlive(ps, undefined, now)).toBe(false);
-    expect(patientAlive({ ...ps, at: now - PATIENT_MAX_MS }, 5, now)).toBe(false);
+    expect(patientAlive({ ...ps, at: now - PATIENT_MAX_MS, seen: now }, 5, now)).toBe(false);
     expect(patientAlive({ ...ps, keep: true, at: now - PATIENT_MAX_MS }, 5, now)).toBe(true);
     expect(patientAlive({ ...ps, keep: true, at: now - PATIENT_KEEP_MS }, 5, now)).toBe(false);
   });
@@ -325,12 +363,47 @@ describe('клиника: регистрация и команда', () => {
     expect(x).toMatchObject({ clinicId: DEMO_CLINIC, phone: '+996700000020', doctor: true, admin: false, active: true });
     expect(code(() => s.updateStaff(AIBEK, DEMO.staff.aibek, { name: 'Айбек', phone: '0700000011', spec: '', doctor: true, admin: false }))).toBe('self');
     expect(code(() => s.updateStaff(AIBEK, DEMO.staff.nuriya, { name: 'Нурия', phone: '0700000012', spec: '', doctor: false, admin: true }))).toBe('hasPatients');
-    expect(code(() => s.updateStaff(AIBEK, DEMO.staff.gulnara, { name: 'Гульнара', phone: '0700000011', spec: '', doctor: false, admin: true }))).toBe('phoneTaken');
+    expect(code(() => s.updateStaff(AIBEK, DEMO.staff.gulnara, { name: 'Гульнара', phone: '0700000011', spec: '', doctor: false, admin: true }))).toBe('phoneOwn');
+    expect(code(() => s.updateStaff(AIBEK, DEMO.staff.aibek, { name: 'Айбек', phone: '0700000013', spec: '', doctor: true, admin: true }))).toBe('phoneTaken');
     expect(code(() => s.setStaffActive(AIBEK, DEMO.staff.aibek, false))).toBe('self');
     s.updateStaff(AIBEK, DEMO.staff.nuriya, { name: 'Нурия А.', phone: '0700000012', spec: 'хирург', doctor: true, admin: true });
     expect(s.team(AIBEK).find((m) => m.id === DEMO.staff.nuriya)).toMatchObject({ name: 'Нурия А.', admin: true });
     expect(s.doctors(GULNARA).map((d) => d.id)).toEqual([DEMO.staff.aibek, DEMO.staff.nuriya, x.id]);
     expect(s.patientCount(GULNARA, DEMO.staff.aibek)).toBe(3);
+  });
+  it('сотрудники: номер коллеги не меняется (по нему входят), непроверенная клиника никого не добавляет', () => {
+    const { s } = fresh();
+    expect(code(() => s.updateStaff(AIBEK, DEMO.staff.nuriya, { name: 'Нурия', phone: '0700 000 011', spec: '', doctor: true, admin: false }))).toBe('phoneOwn');
+    expect(code(() => s.updateStaff(AIBEK, DEMO.staff.nuriya, { name: 'Нурия', phone: '0700 999 999', spec: '', doctor: true, admin: false }))).toBe('phoneOwn');
+    expect(s.staffMe(NURIYA).s.phone).toBe(DEMO.staffPhones.nuriya);
+    // свой номер администратор меняет сам
+    s.updateStaff(AIBEK, DEMO.staff.aibek, { name: 'Айбек Токтогулов', phone: '0700 999 999', spec: '', doctor: true, admin: true });
+    expect(s.staffMe(AIBEK).s.phone).toBe('+996700999999');
+    const r = s.registerClinic({ name: 'Новая', city: '', address: '', phone: '0700 555 000', hours: '', license: 'L-1', me: { name: 'Админ', phone: '0700 555 001', spec: '', doctor: true } });
+    const NEW = staff(r.staff.id);
+    expect(code(() => s.addStaff(NEW, { name: 'Проба', phone: '0700 000 012', spec: '', doctor: true, admin: false }))).toBe('clinic');
+    expect(code(() => s.addStaff(NEW, { name: 'Проба', phone: '0700 123 456', spec: '', doctor: true, admin: false }))).toBe('clinic');
+    s.devApprove(NEW);
+    expect(s.addStaff(NEW, { name: 'Проба', phone: '0700 123 456', spec: '', doctor: true, admin: false }).name).toBe('Проба');
+  });
+  it('список пациентов у администратора: врач — копия без быстрых ответов', () => {
+    const { s } = fresh();
+    const row = s.rows(GULNARA).find((x) => x.p.doctorId === DEMO.staff.nuriya)!;
+    expect(row.doctor?.templates).toEqual([]);
+    row.doctor!.name = 'Подмена';
+    expect(s.staffMe(NURIYA).s.name).toBe('Нурия Абдыкадырова');
+    expect(s.staffMe(NURIYA).s.templates).toHaveLength(2);
+  });
+  it('причину «не смогу прийти» видят пациент и его врач, администратор — только статус', () => {
+    const { s } = fresh();
+    const v = s.appointments(P4)[0];
+    s.answerVisit(P4, v.id, false, 'Уезжаю, болит десна');
+    const doc = s.patientMe(P4).d!.id;
+    expect(s.appointments(P4)[0].note).toBe('Уезжаю, болит десна');
+    expect(s.appointments(staff(doc)).find((x) => x.id === v.id)?.note).toBe('Уезжаю, болит десна');
+    const adm = s.appointments(GULNARA).find((x) => x.id === v.id)!;
+    expect(adm.status).toBe('declined');
+    expect(adm.note).toBe('');
   });
   it('команда глазами коллеги: телефоны скрыты, чужие быстрые ответы не видны, база не меняется', () => {
     const { s } = fresh();

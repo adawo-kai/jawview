@@ -36,7 +36,9 @@ function staffDialog(a: Actor, x?: Staff) {
     body: (close) => {
       const name = h('input', { id: 'sf-name', required: true, maxlength: 80, autocomplete: 'off' });
       name.value = x?.name ?? '';
-      const phone = h('input', { id: 'sf-phone', type: 'tel', inputmode: 'tel', maxlength: 20, autocomplete: 'off', placeholder: '0700 123 456' });
+      // по номеру входят: номер коллеги не меняется (иначе администратор вошёл бы под ним)
+      const other = !!x && x.id !== a.id;
+      const phone = h('input', { id: 'sf-phone', type: 'tel', inputmode: 'tel', maxlength: 20, autocomplete: 'off', placeholder: '0700 123 456', readonly: other || undefined });
       phone.value = x ? fmtPhone(x.phone) : '';
       const spec = h('input', { id: 'sf-spec', maxlength: 80, placeholder: t('st.f.specPh') });
       spec.value = x?.spec ?? '';
@@ -56,7 +58,7 @@ function staffDialog(a: Actor, x?: Staff) {
       return h('form', { class: 'form', onsubmit: save, novalidate: true },
         x ? null : h('p', { class: 'dlg-text' }, t('st.team.addText')),
         field(t('st.f.name'), name),
-        h('div', { class: 'row2' }, field(t('st.f.phone'), phone, t('st.team.phoneH')), field(opt(t('st.f.spec')), spec)),
+        h('div', { class: 'row2' }, field(t('st.f.phone'), phone, t(other ? 'st.team.phoneOwnH' : 'st.team.phoneH')), field(opt(t('st.f.spec')), spec)),
         h('fieldset', { class: 'roles' }, h('legend', {}, t('st.team.roles')), doc.el, adm.el),
         errBox('sf-err'),
         h('div', { class: 'dlg-acts' }, cancelBtn(close), h('button', { type: 'submit', class: 'btn btn-primary' }, t(x ? 'st.save' : 'st.team.addBtn'))));
@@ -133,13 +135,14 @@ function member(a: Actor, me: Staff, x: Staff) {
       self ? null : btn('so', 'btn-text', t(x.active ? 'st.team.disable' : 'st.team.enable'), () => setActive(a, x, !x.active))) : null);
 }
 export function teamView(a: Actor) {
-  const { s } = store.staffMe(a);
+  const { s, c } = store.staffMe(a);
+  const canAdd = s.admin && c.status === 'active';
   const team = store.team(a);
   const active = team.filter((x) => x.active);
   return h('div', { class: 'page team' },
     pageHead(t('st.nav.team'), t('st.team.sub', { n: active.length, d: active.filter((x) => x.doctor).length }),
-      s.admin ? h('button', { class: 'btn btn-primary', type: 'button', 'data-k': 'add-staff', onclick: () => staffDialog(a) }, icon('plus'), t('st.team.add')) : null),
-    s.admin ? null : h('p', { class: 'note' }, icon('lock'), t('st.team.viewOnly')),
+      canAdd ? h('button', { class: 'btn btn-primary', type: 'button', 'data-k': 'add-staff', onclick: () => staffDialog(a) }, icon('plus'), t('st.team.add')) : null),
+    s.admin ? (canAdd ? null : h('p', { class: 'note' }, icon('lock'), t('st.team.afterReview'))) : h('p', { class: 'note' }, icon('lock'), t('st.team.viewOnly')),
     h('ul', { class: 'team-l' }, team.map((x) => member(a, s, x))),
     h('p', { class: 'muted small foot-note' }, t('st.team.rights')));
 }

@@ -75,6 +75,14 @@
 
 /* ---------- Поля ---------- */
 .form { display: grid; gap: 16px; }
+/* код из SMS: вход пациента и сотрудника */
+.code-links { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.otp-in { font-family: var(--font-display); font-size: 24px !important; letter-spacing: .32em; text-align: center; height: 56px; }
+.sms { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; background: var(--night); color: var(--bone); max-width: 360px; box-shadow: var(--lift); }
+.sms-k { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--mist); }
+.sms-k .ic { width: 15px; height: 15px; }
+.sms-t { font-size: 14.5px; }
+.sms-t b { font-family: var(--font-display); font-weight: 600; font-size: 19px; letter-spacing: .12em; color: var(--sun); margin-left: 4px; }
 .fld { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .fld-l, .radios legend { font-size: 13.5px; font-weight: 600; color: var(--ink); }
 .fld-h { font-size: 12.5px; color: var(--ink-3); line-height: 1.4; }

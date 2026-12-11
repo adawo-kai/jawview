@@ -94,6 +94,8 @@ export function toast(text: string, o: { action?: [string, () => void]; kind?: '
   while (toasts.children.length > 3) toasts.firstElementChild!.remove();
   setTimeout(() => el.remove(), o.action ? 9000 : 4500);
 }
+/** Убрать все всплывашки — при выходе в них может быть имя пациента */
+export function clearToasts() { toasts?.replaceChildren(); }
 
 // ---------- Диалоги: нативный <dialog> — фокус внутри, Esc закрывает, фокус возвращается ----------
 let dlgN = 0;
