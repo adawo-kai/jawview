@@ -4,14 +4,24 @@ import type { Plugin } from 'vite';
 // который кладёт файлы программы в кэш браузера. Снимки пациента в кэш не попадают:
 // они читаются с диска и вообще не проходят через сеть.
 // Только для сайта: офлайн-файл открывается с диска, там service worker не работает.
+// Два приложения: просмотрщик снимков (сайт, manifest.webmanifest) и приложение для клиник
+// (app/, свой манифест со своей областью /app/). Кабинет пациента и страница прототипа
+// ставятся в кэш, но своего значка не дают: установка с них поставила бы просмотрщик.
 
-const PAGES = ['index.html', 'viewer.html', 'clinics.html'];
-const PUBLIC_FILES = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
+const PAGES = ['index.html', 'viewer.html', 'clinics.html', 'account.html', 'platform.html', 'app/'];
+const PUBLIC_FILES = ['manifest.webmanifest', 'app/manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
-const HEAD = `
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="Jawview" />`;
+const head = (manifest: string, title: string) => `
+  <link rel="manifest" href="${manifest}" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-title" content="${title}" />`;
+/** Какой манифест у страницы: путь страницы в сборке → вставка в <head> (или ничего) */
+export function headFor(path: string): string {
+  const p = path.replace(/^\//, '');
+  if (p === 'app/index.html') return head('/app/manifest.webmanifest', 'Jawview Клиника');
+  if (p === 'index.html' || p === 'viewer.html' || p === 'clinics.html') return head('./manifest.webmanifest', 'Jawview');
+  return '';
+}
 
 function hash(s: string) {
   let h = 2166136261;
@@ -69,8 +79,8 @@ export function pwaPlugin(): Plugin {
     name: 'tish-pwa',
     apply: 'build',
     enforce: 'post', // HTML-страницы попадают в сборку позже обычных плагинов
-    transformIndexHtml(html) {
-      return html.replace('</title>', `</title>${HEAD}`);
+    transformIndexHtml(html, ctx) {
+      return html.replace('</title>', `</title>${headFor(ctx.path)}`);
     },
     generateBundle(_, bundle) {
       const files = Object.keys(bundle).filter((f) => !f.endsWith('.map')).sort();

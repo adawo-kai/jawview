@@ -13,7 +13,7 @@ export function metaPlugin(): Plugin {
     apply: 'build',
     transformIndexHtml(html, ctx) {
       if (!site) return html;
-      const page = ctx.path.replace(/^\//, '').replace(/^index\.html$/, '');
+      const page = ctx.path.replace(/^\//, '').replace(/(^|\/)index\.html$/, '$1');
       const url = `${site}/${page}`;
       return html
         .replace(/(<meta (?:property|name)="(?:og|twitter):image" content=")(?!https?:)\.?\/?([^"]+)"/g, `$1${site}/$2"`)

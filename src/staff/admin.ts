@@ -1,0 +1,198 @@
+// Команда клиники и данные клиники. Права проверяет «сервер» (store.ts): кнопки здесь — для
+// удобства, а не защита. Изменения доступны администратору; остальные видят то же без кнопок.
+import { lang, t } from '../shared/i18n';
+import { h } from '../platform/dom';
+import { icon } from '../platform/icons';
+import { fmtPhone, type Actor, type Clinic, type Staff, type StaffForm } from '../platform/store';
+import { cities } from '../platform/strings';
+import { L, avatar, clearDrafts, clearErr, confirmDialog, copy, errBox, errText, field, input, openDialog, opt, select, showErr, toast } from '../platform/ui';
+import { ctx, pageHead, store } from './ctx';
+
+const cancelBtn = (close: () => void) => h('button', { type: 'button', class: 'btn btn-quiet', onclick: close }, t('pl.cancel'));
+export const accountUrl = () => new URL('../account.html', location.href).href;
+
+// ---------- Проверка клиники ----------
+export function reviewBanner(a: Actor, s: Staff) {
+  return h('div', { class: 'status-card review', role: 'status' },
+    icon('clock'),
+    h('div', {},
+      h('p', { class: 'sc-t' }, t('st.review.title')),
+      h('p', {}, t(s.admin ? 'st.review.text' : 'st.review.textStaff')),
+      s.admin ? h('button', {
+        class: 'btn btn-quiet btn-sm', type: 'button', 'data-k': 'approve',
+        onclick: () => { try { store.devApprove(a); toast(t('st.review.done'), { kind: 'ok' }); } catch (e) { toast(errText(e), { kind: 'err' }); } ctx.render(); },
+      }, t('st.review.approve')) : null));
+}
+
+// ---------- Команда ----------
+function roleBox(id: string, label: string, hint: string, init: boolean) {
+  const box = h('input', { id, type: 'checkbox', 'aria-describedby': `${id}-h` });
+  box.checked = init;
+  return { box, el: h('div', { class: 'chk' }, box, h('label', { for: id }, label), h('small', { id: `${id}-h`, class: 'fld-h' }, hint)) };
+}
+function staffDialog(a: Actor, x?: Staff) {
+  openDialog({
+    title: x ? t('st.team.editTitle', { n: L(x.name) }) : t('st.team.addTitle'),
+    body: (close) => {
+      const name = h('input', { id: 'sf-name', required: true, maxlength: 80, autocomplete: 'off' });
+      name.value = x?.name ?? '';
+      const phone = h('input', { id: 'sf-phone', type: 'tel', inputmode: 'tel', maxlength: 20, autocomplete: 'off', placeholder: '0700 123 456' });
+      phone.value = x ? fmtPhone(x.phone) : '';
+      const spec = h('input', { id: 'sf-spec', maxlength: 80, placeholder: t('st.f.specPh') });
+      spec.value = x?.spec ?? '';
+      const doc = roleBox('sf-doc', t('st.team.isDoctor'), t('st.team.isDoctorH'), x ? x.doctor : true);
+      const adm = roleBox('sf-adm', t('st.team.isAdmin'), t('st.team.isAdminH'), x ? x.admin : false);
+      const save = (e: Event) => {
+        e.preventDefault();
+        clearErr('sf-err');
+        const f: StaffForm = { name: name.value, phone: phone.value, spec: spec.value, doctor: doc.box.checked, admin: adm.box.checked };
+        try {
+          if (x) store.updateStaff(a, x.id, f); else store.addStaff(a, f);
+          close();
+          toast(t(x ? 'st.team.saved' : 'st.team.added', { n: f.name.trim() }), { kind: 'ok' });
+          ctx.render();
+        } catch (err) { showErr('sf-err', errText(err)); }
+      };
+      return h('form', { class: 'form', onsubmit: save, novalidate: true },
+        x ? null : h('p', { class: 'dlg-text' }, t('st.team.addText')),
+        field(t('st.f.name'), name),
+        h('div', { class: 'row2' }, field(t('st.f.phone'), phone, t('st.team.phoneH')), field(opt(t('st.f.spec')), spec)),
+        h('fieldset', { class: 'roles' }, h('legend', {}, t('st.team.roles')), doc.el, adm.el),
+        errBox('sf-err'),
+        h('div', { class: 'dlg-acts' }, cancelBtn(close), h('button', { type: 'submit', class: 'btn btn-primary' }, t(x ? 'st.save' : 'st.team.addBtn'))));
+    },
+    onClose: () => clearErr('sf-err'),
+  });
+}
+/** Передать всех пациентов врача другому. why — зачем (перед отключением доступа) */
+function reassignDialog(a: Actor, from: Staff, n: number, why?: string) {
+  const docs = store.doctors(a).filter((d) => d.id !== from.id);
+  openDialog({
+    title: t('st.move.title', { n: L(from.name) }),
+    body: (close) => {
+      if (!docs.length) {
+        return [
+          h('p', { class: 'dlg-text' }, why ?? '', why ? ' ' : '', t('st.move.none')),
+          h('div', { class: 'dlg-acts' }, cancelBtn(close),
+            h('button', { class: 'btn btn-primary', type: 'button', onclick: () => { close(); staffDialog(a); } }, icon('plus'), t('st.team.add'))),
+        ];
+      }
+      const sel = h('select', { id: 'mv-to' }, docs.map((d) => h('option', { value: d.id }, `${L(d.name)}${d.spec ? `, ${L(d.spec)}` : ''}`)));
+      const move = () => {
+        try {
+          const k = store.reassignAll(a, from.id, sel.value);
+          const to = docs.find((d) => d.id === sel.value);
+          close();
+          toast(t('st.move.done', { n: k, d: L(to?.name ?? '') }), { kind: 'ok' });
+          ctx.render();
+        } catch (e) { showErr('mv-err', errText(e)); }
+      };
+      return [
+        why ? h('p', { class: 'note' }, icon('alert'), why) : null,
+        h('p', { class: 'dlg-text' }, t('st.move.text', { n })),
+        field(t('st.move.to'), sel),
+        errBox('mv-err'),
+        h('div', { class: 'dlg-acts' }, cancelBtn(close), h('button', { class: 'btn btn-primary', type: 'button', onclick: move }, icon('swap'), t('st.move.ok'))),
+      ];
+    },
+    onClose: () => clearErr('mv-err'),
+  });
+}
+function setActive(a: Actor, x: Staff, on: boolean) {
+  const done = (key: string) => { toast(t(key, { n: L(x.name) }), { kind: 'ok' }); ctx.render(); };
+  if (on) { try { store.setStaffActive(a, x.id, true); done('st.team.enabled'); } catch (e) { toast(errText(e), { kind: 'err' }); } return; }
+  // у врача есть пациенты — сначала передать их, иначе они останутся без врача
+  const n = x.doctor ? store.patientCount(a, x.id) : 0;
+  if (n) { reassignDialog(a, x, n, t('st.team.moveFirst')); return; }
+  confirmDialog({
+    title: t('st.team.disableTitle', { n: L(x.name) }), text: t('st.team.disableText'), ok: t('st.team.disable'), danger: true,
+    onOk: () => { try { store.setStaffActive(a, x.id, false); done('st.team.disabled'); } catch (e) { toast(errText(e), { kind: 'err' }); ctx.render(); } },
+  });
+}
+function member(a: Actor, me: Staff, x: Staff) {
+  const n = x.doctor ? store.patientCount(a, x.id) : 0;
+  const self = x.id === me.id;
+  const btn = (k: string, cls: string, label: string, f: () => void, ic?: Parameters<typeof icon>[0]) =>
+    h('button', { class: `btn ${cls} btn-sm`, type: 'button', 'data-k': `${k}-${x.id}`, onclick: f }, ic ? icon(ic) : null, label);
+  return h('li', { class: `card member${x.active ? '' : ' off'}` },
+    h('div', { class: 'm-top' },
+      avatar(x.name, 'lg'),
+      h('div', { class: 'm-id' },
+        h('p', { class: 'm-n' }, L(x.name), self ? h('span', { class: 'you' }, t('st.you')) : null),
+        h('p', { class: 'muted small' }, x.spec ? L(x.spec) : t(x.doctor ? 'pl.role.doctor' : 'pl.role.admin')))),
+    h('div', { class: 'pills' },
+      x.doctor ? h('span', { class: 'pill' }, t('st.team.doctor')) : null,
+      x.admin ? h('span', { class: 'pill' }, t('st.team.admin')) : null,
+      x.active ? null : h('span', { class: 'pill pill-off' }, t('st.team.off'))),
+    h('dl', { class: 'm-kv' },
+      h('div', {}, h('dt', {}, t('st.f.phone')), h('dd', {}, me.admin ? h('a', { href: `tel:${x.phone}` }, fmtPhone(x.phone)) : x.phone)),
+      x.doctor ? h('div', {}, h('dt', {}, t('st.team.patients')), h('dd', {}, String(n))) : null),
+    me.admin ? h('div', { class: 'm-acts' },
+      btn('se', 'btn-quiet', t('st.team.edit'), () => staffDialog(a, x), 'edit'),
+      x.doctor && n ? btn('sr', 'btn-quiet', t('st.team.move'), () => reassignDialog(a, x, n), 'swap') : null,
+      self ? null : btn('so', 'btn-text', t(x.active ? 'st.team.disable' : 'st.team.enable'), () => setActive(a, x, !x.active))) : null);
+}
+export function teamView(a: Actor) {
+  const { s } = store.staffMe(a);
+  const team = store.team(a);
+  const active = team.filter((x) => x.active);
+  return h('div', { class: 'page team' },
+    pageHead(t('st.nav.team'), t('st.team.sub', { n: active.length, d: active.filter((x) => x.doctor).length }),
+      s.admin ? h('button', { class: 'btn btn-primary', type: 'button', 'data-k': 'add-staff', onclick: () => staffDialog(a) }, icon('plus'), t('st.team.add')) : null),
+    s.admin ? null : h('p', { class: 'note' }, icon('lock'), t('st.team.viewOnly')),
+    h('ul', { class: 'team-l' }, team.map((x) => member(a, s, x))),
+    h('p', { class: 'muted small foot-note' }, t('st.team.rights')));
+}
+
+// ---------- Клиника ----------
+function clinicForm(a: Actor, c: Clinic) {
+  const ids = ['c-name', 'c-city', 'c-addr', 'c-phone', 'c-hours', 'c-lic'];
+  const v = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
+  const save = (e: Event) => {
+    e.preventDefault();
+    clearErr('c-err');
+    try {
+      store.updateClinic(a, { name: v('c-name'), city: v('c-city'), address: v('c-addr'), phone: v('c-phone'), hours: v('c-hours'), license: c.status === 'review' ? v('c-lic') : undefined });
+      clearDrafts(...ids);
+      toast(t('st.clinic.saved'), { kind: 'ok' });
+      ctx.render();
+    } catch (err) { showErr('c-err', errText(err)); }
+  };
+  const lic = input('c-lic', { maxlength: 80, ...(c.status === 'active' ? { readonly: true } : {}) }, c.license);
+  return h('form', { class: 'card form', onsubmit: save, novalidate: true },
+    field(t('st.f.cname'), input('c-name', { required: true, maxlength: 80, autocomplete: 'organization' }, c.name)),
+    h('div', { class: 'row2' },
+      field(t('st.f.city'), select('c-city', cities(lang()), c.city)),
+      field(t('st.f.cphone'), input('c-phone', { required: true, type: 'tel', inputmode: 'tel', maxlength: 20 }, fmtPhone(c.phone)))),
+    field(opt(t('st.f.addr')), input('c-addr', { maxlength: 120, autocomplete: 'street-address' }, c.address)),
+    field(opt(t('st.f.hours')), input('c-hours', { maxlength: 120, placeholder: t('st.f.hoursPh') }, c.hours)),
+    field(t('st.f.lic'), lic, t(c.status === 'active' ? 'st.clinic.licLocked' : 'st.f.licH')),
+    errBox('c-err'),
+    h('div', { class: 'form-acts' }, h('button', { class: 'btn btn-primary', type: 'submit' }, t('st.save'))));
+}
+function clinicRead(c: Clinic) {
+  const kv = (k: string, v: string) => h('div', { class: 'kv' }, h('dt', {}, k), h('dd', {}, v || '—'));
+  return h('dl', { class: 'card kvs' },
+    kv(t('st.f.cname'), L(c.name)), kv(t('st.f.city'), L(c.city)), kv(t('st.f.addr'), L(c.address)),
+    kv(t('st.f.cphone'), fmtPhone(c.phone)), kv(t('st.f.hours'), L(c.hours)), kv(t('st.f.lic'), c.license));
+}
+export function clinicView(a: Actor) {
+  const { s, c } = store.staffMe(a);
+  const url = accountUrl();
+  return h('div', { class: 'page clinic' },
+    pageHead(t('st.nav.clinic'), L(c.name)),
+    c.status === 'review' ? reviewBanner(a, s)
+      : h('div', { class: 'status-card ok' }, icon('check'), h('div', {}, h('p', { class: 'sc-t' }, t('st.clinic.active')), h('p', {}, t('st.clinic.activeText')))),
+    h('div', { class: 'cols' },
+      h('div', { class: 'col-main' },
+        h('section', { class: 'blk' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.clinic.data'))),
+          s.admin ? clinicForm(a, c) : [h('p', { class: 'note' }, icon('lock'), t('st.clinic.viewOnly')), clinicRead(c)])),
+      h('aside', { class: 'col-side' },
+        h('section', { class: 'blk' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.clinic.link'))),
+          h('div', { class: 'card' },
+            h('p', {}, t('st.clinic.linkText')),
+            h('p', { class: 'url-box mono' }, url),
+            h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'copy-url', onclick: () => copy(url) }, icon('copy'), t('st.clinic.copy')))),
+        h('section', { class: 'blk' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.clinic.privacy'))),
+          h('div', { class: 'card' }, h('ul', { class: 'ticks' }, h('li', {}, t('st.clinic.p1')), h('li', {}, t('st.clinic.p2')), h('li', {}, t('st.clinic.p3'))))))));
+}

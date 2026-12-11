@@ -289,6 +289,8 @@ export const STRINGS: Record<string, Entry> = {
     'Следующий шаг, который мы делаем: пациент отмечает на своём снимке, что беспокоит, и пишет вашему врачу. Врач отвечает, ставит диагноз и зовёт на приём. Сам снимок никуда не загружается — через Jawview идут только сообщения и отметки по зубам.',
     'The next step we’re building: the patient marks what bothers them on their own scan and writes to your dentist. The dentist replies, gives a diagnosis and invites them in. The scan itself is never uploaded — only messages and tooth marks go through Jawview.',
   ),
+  'c.login': e('Клиникалар үчүн кирүү', 'Вход для клиник', 'Clinic sign-in'),
+  'c.loginT': e('Дарыгерлер жана администраторлор үчүн колдонмо', 'Приложение для врачей и администраторов', 'The app for dentists and administrators'),
   'c.next.cta': e('Прототипти көрүү', 'Посмотреть прототип', 'Try the prototype'),
   'c.next.note': e('Бул прототип: маалыматтар ойдон чыгарылган жана браузериңизде гана калат.', 'Это прототип: данные выдуманные и остаются в вашем браузере.', 'This is a prototype: the data is made up and stays in your browser.'),
   'c.next.pt': e('Бейтап', 'Пациент', 'Patient'),
@@ -535,6 +537,9 @@ export const STRINGS: Record<string, Entry> = {
   'l.nav.privacy': e('Купуялык', 'Приватность', 'Privacy'),
   'l.nav.clinics': e('Клиникаларга', 'Клиникам', 'For clinics'),
   'l.nav.faq': e('Суроолор', 'Вопросы', 'FAQ'),
+  // кабинет пациента: переписка с врачом своей клиники
+  'l.login': e('Кирүү', 'Войти', 'Sign in'),
+  'l.loginT': e('Бейтаптын кабинети: дарыгер менен кат алышуу', 'Кабинет пациента: переписка с врачом', 'Patient account: messages with your dentist'),
   'l.cta.open': e('Сүрөттү ачуу', 'Открыть снимок', 'Open my scan'),
   'l.cta.demo': e('Демону көрүү', 'Посмотреть демо', 'Try the demo'),
   'l.hero.title': e('Жаагыңыздын 3D сүрөтүн өзүңүз ачыңыз', 'Откройте свой 3D-снимок челюсти сами', 'Open your own 3D jaw scan'),

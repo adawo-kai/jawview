@@ -1,28 +1,40 @@
-// Прототип платформы на трёх языках: каждый ключ, который код собирает по частям, есть в словаре;
-// демо-тексты в словаре совпадают с базой (иначе перевод при показе не сработает); английский
-// без кириллицы; то, что ввели люди, не подменяется.
+// Кабинет пациента и приложение клиники на трёх языках: каждый ключ, который код собирает по
+// частям, есть в словаре; демо-тексты в словаре совпадают с базой (иначе перевод при показе не
+// сработает); английский без кириллицы; то, что ввели люди, не подменяется.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STRINGS } from '../src/shared/strings';
 import { CITY_COUNT, PL_ENTRIES, SEED_KEYS, cities, registerPlatformStrings, seedRu, seedText } from '../src/platform/strings';
-import { DIAGNOSES, MARK_STATUSES, SYMPTOMS, URGENCIES, seed } from '../src/platform/store';
+import { PT_ENTRIES, registerPatientStrings } from '../src/patient/strings';
+import { ST_ENTRIES, registerStaffStrings } from '../src/staff/strings';
+import {
+  DIAGNOSES, MARK_STATUSES, PATIENT_NOTIFY, STAFF_NOTIFY, STAGES, SYMPTOMS, URGENCIES, VISIT_STATUSES, seed,
+} from '../src/platform/store';
 
 registerPlatformStrings();
+registerPatientStrings();
+registerStaffStrings();
 const LANGS = ['ky', 'ru', 'en'] as const;
+const CYR = /[А-Яа-яЁёӨөҮүҢң]/;
 
 describe('платформа: словарь', () => {
   it('ключи, которые код собирает по частям, есть во всех трёх языках', () => {
     const store = readFileSync(join(__dirname, '../src/platform/store.ts'), 'utf8');
-    const errCodes = /class FormError[\s\S]*?code: ([^)]+)\)/.exec(store)![1].match(/'(\w+)'/g)!.map((c) => c.slice(1, -1));
-    expect(errCodes.length).toBeGreaterThan(5);
+    const errCodes = /export type ErrCode =([^;]+);/.exec(store)![1].match(/'(\w+)'/g)!.map((c) => c.slice(1, -1));
+    expect(errCodes.length).toBeGreaterThan(10);
     const keys = [
       ...errCodes.map((c) => `pl.err.${c}`), 'pl.err.other',
-      ...['hub', 'join', 'clinic', 'card', 'doctor', 'login', 'patient'].map((v) => `pl.title.${v}`),
-      ...['clinic', 'doctor', 'patient'].map((r) => `pl.role.${r}`),
+      ...['both', 'doctor', 'admin'].map((r) => `pl.role.${r}`),
       ...DIAGNOSES.map((d) => `pl.dx.${d}`), ...URGENCIES.map((u) => `pl.urg.${u}`),
-      ...['invited', 'joined', 'waiting', 'answered', 'diagnosed'].map((s) => `pl.stage.${s}`),
-      ...[1, 2, 3, 4, 5].flatMap((i) => [`pl.hub.s${i}`, `pl.hub.s${i}d`]),
+      ...STAGES.map((s) => `pl.stage.${s}`), ...VISIT_STATUSES.map((s) => `pl.vs.${s}`),
+      ...['seed.p1', 'seed.p2', 'seed.p4', 'seed.dr1', 'seed.dr2', 'seed.adm'].map((k) => `pl.${k}`),
+      ...['login', 'home', 'chat', 'profile'].map((r) => `pt.title.${r}`),
+      ...['urgent', 'cost', 'move'].map((q) => `pt.q.${q}`),
+      ...PATIENT_NOTIFY.flatMap((n) => [`pt.notify.${n}`, `pt.notify.${n}H`]),
+      ...STAFF_NOTIFY.flatMap((n) => [`st.notify.${n}`, `st.notify.${n}H`]),
+      ...['idle', 'max', 'off', 'bye', 'other'].map((o) => `st.out.${o}`),
+      ...['text', 'dx', 'visit'].map((m) => `st.conv.m.${m}`),
       ...MARK_STATUSES.map((s) => `ts.${s}`), ...SYMPTOMS.map((s) => `sym.${s}`),
       ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `fdiN.${n}`), ...[1, 2, 3, 4].map((q) => `tn.where.${q}`),
     ];
@@ -30,9 +42,14 @@ describe('платформа: словарь', () => {
     expect(missing).toEqual([]);
   });
 
-  it('английский — без кириллицы', () => {
-    const bad = Object.entries(PL_ENTRIES).filter(([, v]) => /[А-Яа-яЁёӨөҮүҢң]/.test(v.en)).map(([k]) => k);
+  it('английский — без кириллицы во всех трёх словарях', () => {
+    const bad = [...Object.entries(PL_ENTRIES), ...Object.entries(PT_ENTRIES), ...Object.entries(ST_ENTRIES)]
+      .filter(([, v]) => CYR.test(v.en)).map(([k]) => k);
     expect(bad).toEqual([]);
+  });
+
+  it('у кабинета и приложения свои ключи, не перекрывающие общий словарь', () => {
+    for (const d of [PT_ENTRIES, ST_ENTRIES]) for (const k of Object.keys(d)) expect(k).not.toMatch(/^(pl|pt|st)\./);
   });
 
   it('города: одинаковое число во всех языках, хранится русское название', () => {
@@ -58,9 +75,9 @@ describe('платформа: словарь', () => {
     for (const s of ['Бакыт Иванов ', 'бакыт иванов', 'Бакыт', '<img src=x>', '', 'Бакыт Иванов​']) expect(seedText(s, 'en')).toBe(s);
   });
 
-  it('прототип не теряет ключи общего словаря', () => {
-    const before = Object.keys(STRINGS).filter((k) => !k.startsWith('pl.')).length;
-    registerPlatformStrings();
-    expect(Object.keys(STRINGS).filter((k) => !k.startsWith('pl.')).length).toBe(before);
+  it('словари платформы не теряют ключи общего словаря', () => {
+    const before = Object.keys(STRINGS).filter((k) => !/^(pl|pt|st)\./.test(k)).length;
+    registerPlatformStrings(); registerPatientStrings(); registerStaffStrings();
+    expect(Object.keys(STRINGS).filter((k) => !/^(pl|pt|st)\./.test(k)).length).toBe(before);
   });
 });

@@ -3,6 +3,7 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [{ "source": "/app", "destination": "/app/", "permanent": true }],
   "headers": [
     {
       "source": "/assets/(.*)",

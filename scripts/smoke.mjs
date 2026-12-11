@@ -48,6 +48,11 @@ async function check(name, fn, { allowConsole = false } = {}) {
 }
 
 const hasVolume = (page, timeout = 60_000) => page.waitForFunction(() => document.body.classList.contains('has-volume'), null, { timeout });
+// шапка обрезается молча (overflow скрыт) — проверяем, что её содержимое влезает в экран
+const headerFits = async (page) => {
+  const r = await page.evaluate(() => [Math.round(document.querySelector('.hd-row').lastElementChild.getBoundingClientRect().right), document.documentElement.clientWidth]);
+  if (r[0] > r[1]) throw new Error(`шапка не влезает: ${r[0]} > ${r[1]}`);
+};
 const noOverflow = async (page) => {
   const w = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   if (w[0] > w[1]) throw new Error(`горизонтальная прокрутка: ${w[0]} > ${w[1]}`);
@@ -60,11 +65,17 @@ await check('лендинг открывается, без горизонтал�
   await noOverflow(page);
 });
 
-await check('лендинг на телефоне (390 px)', async (page) => {
+await check('лендинг на телефоне (390 px), шапка влезает на всех языках', async (page, ctx) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/`);
   await page.waitForTimeout(1500);
   await noOverflow(page);
+  for (const l of ['ky', 'ru', 'en']) for (const u of ['/', '/clinics.html']) {
+    await page.evaluate((l) => localStorage.setItem('tish:lang', l), l);
+    await page.goto(`${BASE}${u}`);
+    await page.waitForSelector('.hd-login');
+    await headerFits(page);
+  }
 });
 
 await check('страница для клиник: файл с названием клиники скачивается', async (page) => {
@@ -80,135 +91,237 @@ await check('страница для клиник: файл с название�
   if (html.length < 500_000) throw new Error('файл слишком маленький: ' + html.length);
 });
 
-await check('прототип платформы: клиника → пациент → врач, вживую и без внедрения кода', async (page, ctx) => {
-  const P = `${BASE}/platform.html`, XSS = '<img src=x onerror="document.title=\'XSS\'">';
+// ---------- Платформа: кабинет пациента (account.html) и приложение клиники (app/) ----------
+const PT = `${BASE}/account.html`, ST = `${BASE}/app/`;
+const XSS = '<img src=x onerror="document.title=\'XSS\'">';
+const watch = (errs) => (p) => { p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); }); p.on('dialog', (d) => { errs.push('dialog'); d.dismiss(); }); };
+async function staffLogin(page, phone) {
+  await page.goto(`${ST}#/login`);
+  await page.fill('#a-phone', phone);
+  await page.click('#a-submit');
+  await page.waitForSelector('.sms-t b');
+  await page.fill('#a-code', (await page.textContent('.sms-t b')).trim());
+  await page.click('.auth-card form button[type=submit]');
+  await page.waitForFunction(() => document.body.classList.contains('in'));
+}
+async function patientLogin(page, code, phone) {
+  await page.goto(`${PT}#/login`);
+  await page.fill('#l-code', code); await page.fill('#l-phone', phone); await page.click('#l-submit');
+  await page.waitForSelector('.pt-hero');
+}
+const noInjection = async (p) => {
+  if (await p.evaluate(() => document.querySelectorAll('img[src="x"], svg[onload]').length + (({}).polluted ? 1 : 0))) throw new Error('внедрённая разметка на странице');
+  if (/XSS/.test(await p.title())) throw new Error('внедрённый код выполнился');
+};
+const tooth = (page, fdi, scope = '') => page.locator(`${scope} .tchart g[role=button]`).filter({ hasText: new RegExp(`^${fdi}$`) }).first();
+
+await check('платформа: клиника заносит пациента → пациент пишет → врач отвечает, вживую и без внедрения кода', async (page, ctx) => {
   const errs = [];
-  const watch = (p) => { p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); }); p.on('dialog', (d) => { errs.push('dialog'); d.dismiss(); }); };
   await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
-  // клиника заносит пациента с «опасным» именем
-  await page.goto(`${P}#/clinic`);
-  await page.fill('#pName', `Пациент ${XSS}`);
-  await page.fill('#pPhone', '0555 123 456');
-  await page.fill('#pUid', '1.2.840.113619.2.1');
-  await page.click('form.card button[type=submit]');
-  const code = await page.locator('.flash .code').textContent();
-  const pid = page.url().split('/').pop();
-  // пациент входит по коду и SMS, отмечает зуб и пишет
-  const pt = await ctx.newPage(); watch(pt);
-  await pt.goto(`${P}#/patient/login`);
-  await pt.fill('#lCode', code); await pt.fill('#lPhone', '+996555123456'); await pt.click('button[type=submit]');
-  await pt.fill('#lSms', await pt.locator('.sms b').textContent()); await pt.click('button[type=submit]');
-  await pt.click('.tell [data-fdi="36"]'); await pt.click('.medit .st-pain');
-  await pt.fill('#ptNote', XSS); await pt.click('.draft .btn-sun');
-  // врач в другой вкладке видит отметку и отвечает; пациенту приходит без перезагрузки
-  const dr = await ctx.newPage(); watch(dr);
-  await dr.goto(`${P}#/doctor/${pid}`);
-  await dr.waitForSelector('.pane-marks .st-pain[data-fdi="36"]');
-  await dr.fill('#dText', 'Ответ врача'); await dr.click('.compose button[type=submit]');
-  await pt.waitForFunction(() => [...document.querySelectorAll('.talk .msg-t')].some((e) => e.textContent === 'Ответ врача'), null, { timeout: 5000 });
-  for (const p of [page, pt, dr]) {
-    if (await p.evaluate(() => document.querySelectorAll('img[src="x"]').length)) throw new Error('внедрённый <img> в разметке');
-    if (/XSS/.test(await p.title())) throw new Error('внедрённый код выполнился');
-  }
-  // подбор кода: после 5 ошибок блокировка
-  const atk = await ctx.newPage(); watch(atk);
-  await atk.goto(`${P}#/patient/login`);
-  for (let i = 0; i < 5; i++) { await atk.fill('#lCode', code); await atk.fill('#lPhone', `070000000${i}`); await atk.click('button[type=submit]'); }
-  if (!/Слишком много попыток/.test(await atk.locator('#lErr').textContent())) throw new Error('нет блокировки после 5 ошибок');
+  await staffLogin(page, '0700 000 011'); // Айбек: врач и администратор
+  await page.click('[data-k=top-new]');
+  await page.fill('#n-name', `Пациент ${XSS}`);
+  await page.fill('#n-phone', '0555 123 456');
+  await page.fill('#n-uid', '1.2.840.113619.2.1');
+  await page.click('.dlg form button[type=submit]');
+  const code = (await page.locator('.dlg .flash-code').textContent()).trim();
+  if (!/^JV-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) throw new Error('код карточки: ' + code);
+  await page.keyboard.press('Escape');
+  // пациент входит по коду с карточки и телефону, отмечает зуб и пишет
+  const pt = await ctx.newPage(); watch(errs)(pt);
+  await patientLogin(pt, code.toLowerCase().replace(/-/g, ' '), '+996 555 123456');
+  await tooth(pt, 36, '.marks-ed').click();
+  await pt.click('[data-k=ms-pain]');
+  await pt.click('[data-k=sy-cold]');
+  await pt.click('[data-k=m-ok]');
+  await pt.fill('#m-note', XSS);
+  await pt.click('[data-k=m-send]');
+  await pt.goto(`${PT}#/chat`);
+  await pt.waitForSelector('.composer');
+  // врач: переписка с новым пациентом сверху, отметка видна
+  await page.goto(`${ST}#/inbox`);
+  await page.locator('.ib-item').first().click();
+  await page.waitForSelector('.conv-thread .st.st-pain');
+  await page.fill('.conv textarea', 'Ответ врача');
+  await page.click('.conv [data-k=c-send]');
+  await pt.waitForFunction(() => [...document.querySelectorAll('.msg-t')].some((e) => e.textContent === 'Ответ врача'), null, { timeout: 5000 });
+  // врач зовёт на приём — пациент подтверждает у себя
+  await page.click('.conv .seg button:nth-child(3)');
+  await page.locator('.conv [data-k^=vq-]').first().click();
+  await page.click('#cv-submit');
+  await pt.waitForSelector('[data-k^=vy-]', { timeout: 5000 });
+  await pt.locator('[data-k^=vy-]').first().click();
+  await page.waitForSelector('.conv .ticket.vs-confirmed', { timeout: 5000 });
+  for (const p of [page, pt]) await noInjection(p);
+  // подбор кода: после 5 ошибок вход по этому коду закрыт даже с верным телефоном
+  const atk = await ctx.newPage(); watch(errs)(atk);
+  await atk.goto(`${PT}#/login`);
+  for (let i = 0; i < 5; i++) { await atk.fill('#l-code', code); await atk.fill('#l-phone', `070000000${i}`); await atk.click('#l-submit'); }
+  await atk.fill('#l-code', code); await atk.fill('#l-phone', '0555 123 456'); await atk.click('#l-submit');
+  if (!/Слишком много попыток/.test(await atk.locator('#l-err').textContent())) throw new Error('нет блокировки после 5 ошибок');
   if (errs.length) throw new Error('ошибки в других вкладках: ' + errs.slice(0, 3).join(' | '));
 });
 
-await check('прототип платформы: чужое не достаётся следующему (черновики, выход, вход, подменённая база)', async (page, ctx) => {
-  const P = `${BASE}/platform.html`;
+await check('платформа: кто что видит — администратор без переписки, врач без чужих пациентов', async (page, ctx) => {
   await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
-  // врач начал писать одному пациенту и перешёл к другому — текст не переносится
-  await page.goto(`${P}#/doctor/demo-p-2`);
-  await page.fill('#dText', 'Айгуль, у вас периодонтит');
-  await page.goto(`${P}#/doctor/demo-p-3`);
-  await page.waitForSelector('#dText');
-  if (await page.locator('#dText').inputValue()) throw new Error('черновик врача перешёл к другому пациенту');
+  await staffLogin(page, '0700 000 013'); // Гульнара: только администратор
+  await page.goto(`${ST}#/inbox/demo-p-1`);
+  await page.waitForFunction(() => !location.hash.startsWith('#/inbox'));
+  await page.goto(`${ST}#/p/demo-p-1`);
+  await page.waitForSelector('.privacy-card');
+  const text = await page.textContent('#app');
+  if (/Болит третий день|Посмотрел снимок/.test(text)) throw new Error('администратор видит переписку');
+  if (await page.locator('.tchart, .marks').count()) throw new Error('администратор видит отметки пациента');
+  await page.click('.side-out');
+  await staffLogin(page, '0700 000 012'); // Нурия: врач, не администратор
+  await page.goto(`${ST}#/p/demo-p-1`);
+  await page.waitForSelector('h1');
+  if (!/Пациент не найден/.test(await page.textContent('h1'))) throw new Error('врач открыл чужого пациента');
+  await page.goto(`${ST}#/team`);
+  await page.waitForSelector('.team-l');
+  if ((await page.textContent('.team-l')).includes('+996 700 000 011')) throw new Error('врач видит телефон коллеги целиком');
+  if (await page.locator('[data-k^=st-edit], .m-acts').count()) throw new Error('у врача есть кнопки управления командой');
+});
+
+await check('платформа: чужое не достаётся следующему (черновики, выход, новый код, подменённая база)', async (page, ctx) => {
+  await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
   // пациент набрал текст и вышел — следующий в этой вкладке его не видит
-  await page.goto(`${P}#/patient/login`);
-  await page.fill('#lCode', 'JV-7K3M-Q9XA'); await page.fill('#lPhone', '0700 000 001'); await page.click('button[type=submit]');
-  await page.fill('#lSms', await page.locator('.sms b').textContent()); await page.click('button[type=submit]');
-  await page.fill('#ptText', 'Секрет Бакыта');
-  await page.click('.pt-h .btn-link');
-  // следующий человек: незаконченный вход тоже не достаётся
-  await page.fill('#lCode', 'JV-H4PD-2RWE'); await page.fill('#lPhone', '0700 000 002'); await page.click('button[type=submit]');
-  await page.waitForSelector('.sms');
-  await page.goto(`${P}#/`);
-  await page.goto(`${P}#/patient/login`);
-  if (await page.locator('.sms').count()) throw new Error('незаконченный вход достался следующему');
-  await page.fill('#lCode', 'JV-H4PD-2RWE'); await page.fill('#lPhone', '0700 000 002'); await page.click('button[type=submit]');
-  await page.fill('#lSms', await page.locator('.sms b').textContent()); await page.click('button[type=submit]');
-  await page.waitForSelector('#ptText');
-  if (await page.locator('#ptText').inputValue()) throw new Error('черновик прежнего пациента виден следующему');
+  await patientLogin(page, 'JV-7K3M-Q9XA', '0700 000 001');
+  await tooth(page, 21, '.marks-ed').click();
+  await page.goto(`${PT}#/chat`);
+  await page.fill('#c-text', 'Секрет Бакыта');
+  await page.goto(`${PT}#/profile`);
+  await page.click('[data-k=logout]');
+  await page.waitForSelector('#l-code');
+  await patientLogin(page, 'JV-R2XK-7PWD', '0700 000 004');
+  if (await page.locator('.medit').count()) throw new Error('недоделанная отметка прежнего пациента видна следующему');
+  await page.goto(`${PT}#/chat`);
+  await page.waitForSelector('#c-text');
+  if (await page.locator('#c-text').inputValue()) throw new Error('черновик прежнего пациента виден следующему');
+  // клиника выдаёт новый код — открытый кабинет закрывается сам
+  const pt = await ctx.newPage();
+  await patientLogin(pt, 'JV-7K3M-Q9XA', '0700 000 001');
+  const st = await ctx.newPage();
+  await staffLogin(st, '0700 000 011');
+  await st.goto(`${ST}#/p/demo-p-1`);
+  await st.click('[data-k=p-card]');
+  await st.locator('.dlg button', { hasText: 'Выдать новый код' }).click();
+  await st.locator('.dlg .btn-danger').click();
+  await pt.waitForSelector('#l-code', { timeout: 5000 });
+  // сеанс сотрудника без действий 30 минут — выход с объяснением
+  await st.evaluate(() => { const k = 'jv:staff:session'; const s = JSON.parse(localStorage.getItem(k)); s.seen -= 31 * 60_000; s.at -= 31 * 60_000; localStorage.setItem(k, JSON.stringify(s)); });
+  await st.reload();
+  await st.waitForSelector('#a-phone');
+  if (!/30 минут/.test(await st.textContent('.auth-card'))) throw new Error('нет объяснения, почему вышли');
   // подменённая база: опасные строки в каждом поле — ни внедрения, ни падения
-  await page.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('jv:proto:v1'));
-    const X = '"><img src=x onerror="document.title=1"><svg onload=alert(1)>';
-    db.clinics[0].name = X; db.doctors[0].name = X; db.patients[0].name = X;
-    db.msgs.push({ id: 'zz1', patientId: 'demo-p-1', from: 'doctor', at: Date.now(), kind: 'text', text: X, junk: 'x'.repeat(5000) });
+  await st.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('jv:proto:v2'));
+    const X = '"><img src=x onerror="document.title=\'XSS\'"><svg onload=alert(1)>';
+    db.clinics[0].name = X; db.staff[0].name = X; db.patients[0].name = X; db.staff[0].templates = [X];
+    db.msgs.push({ id: 'zz1', patientId: 'demo-p-1', from: 'doctor', authorId: db.staff[0].id, at: Date.now(), kind: 'text', text: X, junk: 'x'.repeat(5000) });
     db.__proto__ = { polluted: 1 };
-    localStorage.setItem('jv:proto:v1', JSON.stringify(db));
+    localStorage.setItem('jv:proto:v2', JSON.stringify(db));
   });
-  for (const h of ['#/clinic', '#/doctor/demo-p-1', '#/clinic/p/demo-p-1']) {
-    await page.goto(`${P}${h}`);
-    await page.waitForSelector('#app > *');
-    if (await page.evaluate(() => document.querySelectorAll('img[src="x"], #app svg[onload]').length + (({}).polluted ? 1 : 0))) throw new Error('подменённая база внедрила разметку');
+  await staffLogin(st, '0700 000 011');
+  for (const hh of ['#/', '#/patients', '#/inbox/demo-p-1', '#/p/demo-p-1', '#/team', '#/me']) {
+    await st.goto(`${ST}${hh}`);
+    await st.waitForSelector('#app h1, #app h2');
+    await noInjection(st);
   }
 });
 
-await check('прототип платформы на трёх языках: в английском нет ни слова по-русски, черновик переживает смену языка', async (page, ctx) => {
-  const P = `${BASE}/platform.html`;
+await check('платформа: регистрация клиники — анкета, SMS, проверка; опасное название безвредно', async (page, ctx) => {
+  await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
+  await page.goto(`${ST}#/register`);
+  await page.fill('#r-name', `Клиника ${XSS}`);
+  await page.selectOption('#r-city', { index: 1 });
+  await page.fill('#r-phone', '0555 00 00 01');
+  await page.fill('#r-lic', 'L-77');
+  await page.click('.auth-card form button[type=submit]');
+  await page.fill('#r-me', 'Новый Врач');
+  await page.fill('#r-mphone', '0555 000 002');
+  await page.click('.auth-card form button[type=submit]');
+  await page.waitForSelector('.sms-t b');
+  await page.fill('#r-code', (await page.textContent('.sms-t b')).trim());
+  await page.click('.auth-card form button[type=submit]');
+  await page.waitForSelector('.status-card.review');
+  if (await page.locator('[data-k=top-new]').count()) throw new Error('до проверки можно заносить пациентов');
+  await page.locator('.status-card button').click();
+  await page.waitForSelector('[data-k=top-new]');
+  await noInjection(page);
+});
+
+await check('платформа на трёх языках: в английском нет ни слова по-русски, черновик переживает смену языка', async (page, ctx) => {
   await ctx.addInitScript(() => { if (!sessionStorage.getItem('lang-set')) { localStorage.setItem('tish:lang', 'en'); sessionStorage.setItem('lang-set', '1'); } });
   const CYR = /[А-Яа-яЁёӨөҮүҢң]/;
-  const leftovers = () => page.evaluate((re) => {
+  const leftovers = (where) => page.evaluate(([re, where]) => {
     const r = new RegExp(re);
     const bad = [];
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n; (n = walk.nextNode());) if (r.test(n.nodeValue) && !n.parentElement.closest('.lang-switch')) bad.push(n.nodeValue.trim());
+    for (let n; (n = walk.nextNode());) if (r.test(n.nodeValue) && !n.parentElement.closest('.lang-switch, noscript')) bad.push(n.nodeValue.trim());
     for (const el of document.querySelectorAll('[aria-label], [placeholder], [title]')) for (const a of ['aria-label', 'placeholder', 'title']) {
       const v = el.getAttribute(a); if (v && r.test(v) && !el.closest('.lang-switch')) bad.push(`${a}=${v}`);
     }
-    return [...new Set(bad)].slice(0, 5);
-  }, CYR.source);
-  for (const h of ['#/', '#/clinic/join', '#/clinic', '#/clinic/doctors', '#/clinic/p/demo-p-1', '#/doctor/demo-p-1', '#/patient/login']) {
-    await page.goto(`${P}${h}`);
-    await page.waitForSelector('#app > *');
-    const bad = await leftovers();
-    if (bad.length) throw new Error(`${h}: по-русски осталось: ${bad.join(' | ')}`);
-  }
+    if (r.test(document.title)) bad.push('title=' + document.title);
+    return bad.length ? `${where}: ${[...new Set(bad)].slice(0, 5).join(' | ')}` : '';
+  }, [CYR.source, where]);
+  const fails = [];
+  const look = async (url, sel) => { await page.goto(url); await page.waitForSelector(sel); await page.waitForTimeout(150); const b = await leftovers(url.replace(BASE, '')); if (b) fails.push(b); };
+  await look(`${BASE}/platform.html`, '.door');
+  await look(`${PT}#/login`, '#l-code');
+  await look(`${ST}#/login`, '#a-phone');
+  await look(`${ST}#/register`, '#r-name');
+  await patientLogin(page, 'JV-7K3M-Q9XA', '0700 000 001');
+  for (const r of ['#/', '#/chat', '#/profile']) await look(`${PT}${r}`, 'h1');
+  await staffLogin(page, '0700 000 011');
+  for (const r of ['#/', '#/patients', '#/inbox/demo-p-1', '#/p/demo-p-1', '#/visits', '#/team', '#/clinic', '#/me']) await look(`${ST}${r}`, '#app h1, #app h2');
+  if (fails.length) throw new Error('по-русски осталось — ' + fails.join(' ;; '));
   if (await page.evaluate(() => document.documentElement.lang) !== 'en') throw new Error('lang у страницы не en');
-  // пациент входит — его экран, ответы врача и диагноз тоже на английском
-  await page.fill('#lCode', 'JV-7K3M-Q9XA'); await page.fill('#lPhone', '0700 000 001'); await page.click('button[type=submit]');
-  await page.fill('#lSms', await page.locator('.sms b').textContent()); await page.click('button[type=submit]');
-  await page.waitForSelector('.doc');
-  let bad = await leftovers();
-  if (bad.length) throw new Error(`экран пациента: по-русски осталось: ${bad.join(' | ')}`);
-  if (!/Hello, Bakyt/.test(await page.locator('h1').textContent())) throw new Error('приветствие не на английском');
-  // смена языка на ходу: черновик и экран остаются, подписи — на кыргызском
-  await page.fill('#ptText', 'draft 123');
-  await page.click('.ph .lang-switch button[lang="ky"]');
+  // смена языка на ходу: черновик остаётся, подписи — на кыргызском
+  await page.goto(`${PT}#/chat`);
+  await page.fill('#c-text', 'draft 123');
+  await page.click('.pt-top .lang-switch button[lang="ky"]');
   await page.waitForFunction(() => document.documentElement.lang === 'ky');
-  if (await page.locator('#ptText').inputValue() !== 'draft 123') throw new Error('черновик потерялся при смене языка');
-  if (!/Саламатсызбы, Бакыт/.test(await page.locator('h1').textContent())) throw new Error('приветствие не на кыргызском');
+  if (await page.locator('#c-text').inputValue() !== 'draft 123') throw new Error('черновик потерялся при смене языка');
   if (!/Jawview/.test(await page.title())) throw new Error('заголовок вкладки пропал');
-  // страница «Для клиник» ведёт в прототип
-  await page.goto(`${BASE}/clinics.html`);
-  const href = await page.locator('#link a.btn').getAttribute('href');
-  if (href !== './platform.html') throw new Error('нет ссылки на прототип: ' + href);
-  await page.click('#link a.btn');
-  await page.waitForSelector('.hub');
 });
 
-await check('прототип платформы на телефоне (390 px)', async (page) => {
+await check('платформа: входы с сайта, страница прототипа, манифест приложения клиники', async (page) => {
+  await page.goto(`${BASE}/`);
+  if (await page.locator('.hd-login').getAttribute('href') !== './account.html') throw new Error('на лендинге нет входа в кабинет');
+  await page.goto(`${BASE}/clinics.html`);
+  if (await page.locator('.hd-login').getAttribute('href') !== './app/') throw new Error('на странице клиник нет входа в приложение');
+  await page.click('#link a.btn');
+  await page.waitForSelector('.door');
+  if ((await page.locator('.door a.btn').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).join() !== './account.html,./app/') throw new Error('двери прототипа ведут не туда');
+  await page.goto(ST);
+  const href = await page.locator('link[rel=manifest]').getAttribute('href');
+  const m = await (await page.request.get(new URL(href, page.url()).href)).json();
+  if (new URL(m.start_url, new URL(href, page.url())).pathname !== '/app/') throw new Error('приложение клиники открывается не там: ' + m.start_url);
+  await page.goto(PT);
+  if (await page.locator('link[rel=manifest]').count()) throw new Error('кабинет пациента предлагает поставить просмотрщик');
+  // сброс демо: всё возвращается к началу, входы закрыты
+  await page.goto(`${BASE}/platform.html`);
+  await page.evaluate(() => localStorage.setItem('jv:staff:session', '{"sid":"x","at":1,"seen":1}'));
+  await page.click('#reset');
+  await page.locator('.dlg .btn-danger').click();
+  if (await page.evaluate(() => localStorage.getItem('jv:staff:session') || localStorage.getItem('jv:proto:v2'))) throw new Error('сброс демо оставил данные');
+});
+
+await check('платформа на телефоне (390 px): ни одной прокрутки вбок', async (page, ctx) => {
+  await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const h of ['#/', '#/clinic', '#/doctor/demo-p-2', '#/patient/login']) {
-    await page.goto(`${BASE}/platform.html${h}`);
-    await page.waitForTimeout(300);
-    await noOverflow(page);
-  }
+  const fails = [];
+  const look = async (url, sel) => { await page.goto(url); await page.waitForSelector(sel); await page.waitForTimeout(200); try { await noOverflow(page); } catch (e) { fails.push(`${url.replace(BASE, '')}: ${e.message}`); } };
+  await look(`${BASE}/platform.html`, '.door');
+  await look(`${PT}#/login`, '#l-code');
+  await look(`${ST}#/login`, '#a-phone');
+  await look(`${ST}#/register`, '#r-name');
+  await patientLogin(page, 'JV-R2XK-7PWD', '0700 000 004');
+  for (const r of ['#/', '#/chat', '#/profile']) await look(`${PT}${r}`, 'h1');
+  await staffLogin(page, '0700 000 011');
+  for (const r of ['#/', '#/patients', '#/inbox', '#/inbox/demo-p-4', '#/p/demo-p-1', '#/visits', '#/team', '#/clinic', '#/me', '#/more']) await look(`${ST}${r}`, '#app h1:visible, #app h2:visible');
+  if (fails.length) throw new Error(fails.join(' ;; '));
 });
 
 await check('страница для клиник на телефоне (390 px)', async (page) => {
