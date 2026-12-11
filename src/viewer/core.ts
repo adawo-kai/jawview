@@ -134,13 +134,22 @@ export class Viewer {
     this.notes.clear();
     const key = this.notesKey();
     try {
-      let raw = key ? localStorage.getItem(key) : null;
+      const store = notesStore();
+      let raw = key ? store.getItem(key) : null;
+      // откуда ещё могут прийти заметки этого снимка: прежний ключ (NIfTI: имя файла + размеры)
+      // и — в офлайн-файле — общее localStorage, где они лежали раньше. Переносим и удаляем там
+      const from: [Storage, string][] = [];
       const legacy = this.vol?.meta.legacyNotesId && `tish:notes:${this.vol.meta.legacyNotesId}`;
-      if (key && !raw && legacy) {
-        // заметки, сохранённые под прежним ключом, переносим на новый, прежний удаляем
-        raw = localStorage.getItem(legacy);
+      if (legacy) from.push([store, legacy]);
+      if (store !== globalThis.localStorage && key) {
+        from.push([localStorage, key]);
+        if (legacy) from.push([localStorage, legacy]);
+      }
+      for (const [s, k] of from) {
+        if (!key || raw) break;
+        raw = s.getItem(k);
         // хранилище переполнено — заметки всё равно показываем, перенесём при следующем открытии
-        if (raw) try { localStorage.setItem(key, raw); localStorage.removeItem(legacy); } catch { /* позже */ }
+        if (raw) try { store.setItem(key, raw); s.removeItem(k); } catch { /* позже */ }
       }
       const list: unknown = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) for (const n of list) if (validNote(n)) this.notes.set(n.fdi, n);
@@ -150,9 +159,20 @@ export class Viewer {
   saveNote(n: ToothNote | null, fdi: number) {
     if (n) this.notes.set(fdi, n); else this.notes.delete(fdi);
     const key = this.notesKey();
-    try { if (key) localStorage.setItem(key, JSON.stringify([...this.notes.values()])); } catch { /* ignore */ }
+    try { if (key) notesStore().setItem(key, JSON.stringify([...this.notes.values()])); } catch { /* ignore */ }
     this.emit('notes');
   }
+}
+
+/**
+ * Где хранить заметки. На сайте — localStorage (отдельное у сайта). Офлайн-файл открыт с диска
+ * (file://): в Chromium все такие страницы делят одно localStorage, и любой другой HTML-файл с диска
+ * прочитал бы заметки пациентов. Поэтому там — sessionStorage: у каждой вкладки своё, заметки живут
+ * до закрытия вкладки (переживают перезагрузку страницы).
+ */
+export function notesStore(): Storage {
+  const fileUrl = typeof location !== 'undefined' && location.protocol === 'file:';
+  return fileUrl ? sessionStorage : localStorage;
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);

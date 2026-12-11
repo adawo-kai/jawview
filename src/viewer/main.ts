@@ -267,6 +267,11 @@ async function useVolume(vol: Volume) {
   if (phantom) v.setCursor([v.cursor[0], v.cursor[1], 33]);
   computeTeethInfo(vol);
   clearSelection();
+  // новый снимок — с исходного вида: приближение, поворот и сдвиг срезов прежнего к нему не относятся
+  if (renderer.isolate) setIsolate(false);
+  renderer.setOpen(false, true);
+  renderer.resetView();
+  views.forEach((x) => x.resetView());
   try {
     await prepare3D();
     if (v.vol === vol) $$('#loadSteps li').forEach((li) => (li.dataset.state = 'done'));

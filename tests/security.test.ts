@@ -175,3 +175,30 @@ describe('ключ заметок NIfTI — отпечаток содержим�
     }
   });
 });
+
+describe('офлайн-файл (file://): заметки — в sessionStorage вкладки, не в общем localStorage', () => {
+  const mk = () => { const m = new Map<string, string>(); return { m, s: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k) } }; };
+  it('сохраняет во вкладку, а прежние заметки из localStorage переносит и там удаляет', async () => {
+    const { Viewer } = await import('../src/viewer/core');
+    const g = globalThis as Record<string, unknown>;
+    const keep = { location: g.location, localStorage: g.localStorage, sessionStorage: g.sessionStorage };
+    const local = mk(), session = mk();
+    g.location = { protocol: 'file:' };
+    g.localStorage = local.s;
+    g.sessionStorage = session.s;
+    try {
+      const vol = await loadNifti(new Blob([makeNifti([8, 8, 8], () => 7)]), 'a.nii');
+      const key = `tish:notes:${vol.meta.studyUid}`;
+      local.m.set(key, JSON.stringify([{ fdi: 11, status: 'note', text: 'раньше', updated: 1 }]));
+      const v = new Viewer();
+      v.setVolume(vol);
+      expect(v.notes.get(11)?.text).toBe('раньше');
+      expect(local.m.has(key)).toBe(false);
+      v.saveNote({ fdi: 21, status: 'pain', text: 'новая', updated: 2 }, 21);
+      expect(local.m.size).toBe(0);
+      expect(JSON.parse(session.m.get(key)!)).toHaveLength(2);
+    } finally {
+      Object.assign(g, keep);
+    }
+  });
+});
