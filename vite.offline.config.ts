@@ -22,7 +22,7 @@ function offlineAsScript(): Plugin {
 
 // Офлайн-версия: один HTML-файл, всё внутри (JS, CSS, шрифты)
 export default defineConfig({
-  plugins: [cspPlugin(), viteSingleFile({ removeViteModuleLoader: true, outputFileName: 'jawview-offline.html' }), offlineAsScript()],
+  plugins: [cspPlugin({ inlineScripts: true }), viteSingleFile({ removeViteModuleLoader: true, outputFileName: 'jawview-offline.html' }), offlineAsScript()],
   define: { __OFFLINE__: 'true' },
   publicDir: false, // демо-снимок (15 МБ) в офлайн-файл не кладём
   build: {

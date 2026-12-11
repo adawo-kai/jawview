@@ -108,7 +108,8 @@ export async function diagReport(files: File[], error: unknown, env: DiagEnv): P
       if (d.hasPixels) {
         add(size, `${d.cols}×${d.rows}`);
         add(bits, `${d.us(TAG.BitsAllocated) ?? '?'}/${d.us(TAG.BitsStored) ?? '?'} ${d.us(TAG.PixelRepresentation) === 1 ? 'signed' : 'unsigned'}`);
-        add(photo, clean(d.str(TAG.Photometric)) || '(none)');
+        const pi = clean(d.str(TAG.Photometric));
+        add(photo, /^[A-Z0-9_ ]{1,24}$/.test(pi) ? pi : pi ? '(other)' : '(none)');
         add(spp, String(d.us(TAG.SamplesPerPixel) ?? 1));
         add(frames, String(d.frames));
       }

@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { deflateRawSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { validNote } from '../src/viewer/core';
-import { DicomError, parseDicom } from '../src/viewer/dicom';
+import { DicomError, MAX_FRAMES, parseDicom } from '../src/viewer/dicom';
+import { openAny } from '../src/viewer/loader';
 import { loadNifti, NiftiTooLarge } from '../src/viewer/nifti';
 import { makeNifti, makeZip } from './make';
 
@@ -177,7 +178,7 @@ describe('ключ заметок NIfTI — отпечаток содержим�
 });
 
 describe('офлайн-файл (file://): заметки — в sessionStorage вкладки, не в общем localStorage', () => {
-  const mk = () => { const m = new Map<string, string>(); return { m, s: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k) } }; };
+  const mk = () => { const m = new Map<string, string>(); return { m, s: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, String(v)), removeItem: (k: string) => void m.delete(k), key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } } }; };
   it('сохраняет во вкладку, а прежние заметки из localStorage переносит и там удаляет', async () => {
     const { Viewer } = await import('../src/viewer/core');
     const g = globalThis as Record<string, unknown>;
@@ -190,15 +191,43 @@ describe('офлайн-файл (file://): заметки — в sessionStorage 
       const vol = await loadNifti(new Blob([makeNifti([8, 8, 8], () => 7)]), 'a.nii');
       const key = `tish:notes:${vol.meta.studyUid}`;
       local.m.set(key, JSON.stringify([{ fdi: 11, status: 'note', text: 'раньше', updated: 1 }]));
+      local.m.set('tish:notes:другой-снимок', JSON.stringify([{ fdi: 12, status: 'note', text: 'чужое', updated: 1 }]));
+      local.m.set('tish:lang', 'ky');
       const v = new Viewer();
       v.setVolume(vol);
       expect(v.notes.get(11)?.text).toBe('раньше');
       expect(local.m.has(key)).toBe(false);
+      // заметки других снимков из общего хранилища тоже убраны, остальные настройки — на месте
+      expect([...local.m.keys()]).toEqual(['tish:lang']);
       v.saveNote({ fdi: 21, status: 'pain', text: 'новая', updated: 2 }, 21);
-      expect(local.m.size).toBe(0);
+      expect([...local.m.keys()]).toEqual(['tish:lang']);
       expect(JSON.parse(session.m.get(key)!)).toHaveLength(2);
     } finally {
       Object.assign(g, keep);
     }
+  });
+});
+
+describe('третья проверка: поддельное число кадров', () => {
+  // (0028,0008) NumberOfFrames — текст из файла. «200000000» в файле на 768 байт вешал вкладку:
+  // загрузчик строил объект на каждый кадр ещё до проверки памяти
+  const src = Buffer.from(readFileSync(join(__dirname, '..', 'testdata', 'explicit', 'I0000')));
+  const withFrames = (n: string) => {
+    const at = src.indexOf(Buffer.from([0x28, 0, 0x10, 0, 0x55, 0x53])); // (0028,0010) Rows US
+    const v = Buffer.from(n.length % 2 ? n + ' ' : n, 'latin1');
+    const h = Buffer.alloc(8); h.writeUInt16LE(0x28, 0); h.writeUInt16LE(8, 2); h.write('IS', 4, 'latin1'); h.writeUInt16LE(v.length, 6);
+    return new Uint8Array(Buffer.concat([src.subarray(0, at), h, v, src.subarray(at)]));
+  };
+  it.each([['200000000', MAX_FRAMES], ['1e300', MAX_FRAMES], ['1e999', 1], ['-5', 1], ['abc', 1]])('NumberOfFrames=%s → %i', async (n, want) => {
+    expect((await parseDicom(withFrames(n))).frames).toBe(want);
+  });
+  it('такой файл не вешает загрузку — быстро понятная ошибка', async () => {
+    const t = Date.now();
+    await expect(openAny([new File([withFrames('200000000')], 'IM1')], () => {})).rejects.toBeInstanceOf(Error);
+    expect(Date.now() - t).toBeLessThan(5000);
+  });
+  it('снимок, которому не поможет и уменьшение ×8, — ошибка памяти до выделения', async () => {
+    const files = Array.from({ length: 200 }, (_, i) => new File([withFrames('16384')], 'IM' + i));
+    await expect(openAny(files, () => {})).rejects.toMatchObject({ code: 'memory' });
   });
 });

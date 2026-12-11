@@ -170,6 +170,10 @@ export async function loadVolume(files: File[], onProgress: Progress): Promise<V
   // хотим k ↑ = к макушке
   const sign = normal[2] < 0 ? -1 : 1;
 
+  // ещё до списка срезов: снимок, которому и уменьшение ×8 не поможет, не открываем
+  const declared = good.reduce((s, h) => s + h.dcm.frames, 0) * rows * cols;
+  if (declared / 8 > voxelBudget()) throw new LoadError('memory', String(declared), skipped);
+
   const slices: Slice[] = [];
   for (const h of good) {
     const inst = h.dcm.us(TAG.InstanceNumber) ?? h.dcm.num(TAG.InstanceNumber) ?? 0;
@@ -214,10 +218,13 @@ export async function loadVolume(files: File[], onProgress: Progress): Promise<V
   const voxels = cols * rows * nz0;
   // больше бюджета — уменьшаем вдвое по каждой оси (×8 меньше памяти)
   const f = voxels > voxelBudget() ? 2 : 1;
+  if (voxels / 8 > voxelBudget()) throw new LoadError('memory', String(voxels), skipped);
   const nx = Math.floor(cols / f), ny = Math.floor(rows / f), nz = Math.floor(nz0 / f) || 1;
-  let data: Int16Array;
+  let data: Int16Array, frameBuf: Int16Array, acc: Float32Array | null;
   try {
     data = new Int16Array(nx * ny * nz);
+    frameBuf = new Int16Array(rows * cols);
+    acc = f > 1 ? new Float32Array(nx * ny * nz) : null;
   } catch {
     throw new LoadError('memory', String(voxels), skipped);
   }
@@ -226,7 +233,6 @@ export async function loadVolume(files: File[], onProgress: Progress): Promise<V
   // ---- 4. Пиксели: по одному файлу, буфер сразу освобождаем ----
   const flipX = rowDir[0] < 0;
   const flipY = colDir[1] < 0;
-  const frameBuf = new Int16Array(rows * cols);
   const byFile = new Map<File, { s: Slice; k: number }[]>();
   uniq.forEach((s, k) => {
     const l = byFile.get(s.file) ?? [];
@@ -234,7 +240,6 @@ export async function loadVolume(files: File[], onProgress: Progress): Promise<V
     byFile.set(s.file, l);
   });
   let done = 0;
-  const acc = f > 1 ? new Float32Array(nx * ny * nz) : null;
   for (const [file, list] of byFile) {
     const dcm = await parseDicom(new Uint8Array(await file.arrayBuffer()));
     for (const { s, k } of list) {

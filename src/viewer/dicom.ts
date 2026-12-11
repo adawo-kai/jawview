@@ -31,7 +31,9 @@ const TS_NAMES: Record<string, string> = {
   '1.2.840.10008.1.2.4.203': 'HTJ2K',
 };
 import { CODEC_SUPPORTED, decodeFrame, frameStartMarker, prepareCodec } from './codecs';
-export const tsName = (uid: string) => TS_NAMES[uid] ?? uid;
+export const tsName = (uid: string) => (Object.hasOwn(TS_NAMES, uid) ? TS_NAMES[uid] : uid);
+/** Больше кадров в одном файле КЛКТ не бывает (обычно 300–1000) */
+export const MAX_FRAMES = 16384;
 /** Синтаксис передачи для технического отчёта: известное имя, UID из цифр и точек или «(invalid)» — никакого произвольного текста */
 export function tsSafe(s: string): string {
   if (Object.hasOwn(TS_NAMES, s)) return `${s} ${TS_NAMES[s]}`;
@@ -290,7 +292,8 @@ export class DicomFile {
   // ---------- Геометрия и пиксели ----------
   get rows() { return this.us(TAG.Rows) ?? 0; }
   get cols() { return this.us(TAG.Columns) ?? 0; }
-  get frames() { return Math.max(1, Math.round(this.num(TAG.NumberOfFrames) ?? 1)); }
+  /** Число кадров из файла — чужие данные: «200000000» или «1e300» не должны вешать вкладку */
+  get frames() { const n = Math.round(this.num(TAG.NumberOfFrames) ?? 1); return Number.isFinite(n) ? Math.min(Math.max(1, n), MAX_FRAMES) : 1; }
   get bitsAllocated() { return this.us(TAG.BitsAllocated) ?? 16; }
   get bitsStored() { return this.us(TAG.BitsStored) ?? this.bitsAllocated; }
   get signed() { return (this.us(TAG.PixelRepresentation) ?? 0) === 1; }

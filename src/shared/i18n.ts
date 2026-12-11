@@ -40,7 +40,7 @@ export function onLang(f: () => void) { listeners.add(f); return () => listeners
 export function t(key: string, vars?: Record<string, string | number>): string {
   const e = STRINGS[key];
   let s = e ? e[current] ?? e.ru : key;
-  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, () => String(v));
   return s;
 }
 

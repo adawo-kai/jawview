@@ -151,6 +151,8 @@ export class Viewer {
         // хранилище переполнено — заметки всё равно показываем, перенесём при следующем открытии
         if (raw) try { store.setItem(key, raw); s.removeItem(k); } catch { /* позже */ }
       }
+      // в общем хранилище file:// заметок оставаться не должно — и от других снимков тоже
+      if (store !== globalThis.localStorage) purgeSharedNotes();
       const list: unknown = raw ? JSON.parse(raw) : [];
       if (Array.isArray(list)) for (const n of list) if (validNote(n)) this.notes.set(n.fdi, n);
     } catch { /* хранилище недоступно или испорчено — работаем без сохранения */ }
@@ -170,6 +172,15 @@ export class Viewer {
  * прочитал бы заметки пациентов. Поэтому там — sessionStorage: у каждой вкладки своё, заметки живут
  * до закрытия вкладки (переживают перезагрузку страницы).
  */
+/** Офлайн-файл: убрать из общего localStorage file:// все заметки, оставленные прежними версиями */
+function purgeSharedNotes() {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith('tish:notes:')) keys.push(k); }
+    keys.forEach((k) => localStorage.removeItem(k));
+  } catch { /* хранилище недоступно */ }
+}
+
 export function notesStore(): Storage {
   const fileUrl = typeof location !== 'undefined' && location.protocol === 'file:';
   return fileUrl ? sessionStorage : localStorage;
