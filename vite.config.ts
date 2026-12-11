@@ -14,7 +14,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
-      input: { main: r('./index.html'), viewer: r('./viewer.html'), clinics: r('./clinics.html') },
+      input: { main: r('./index.html'), viewer: r('./viewer.html'), clinics: r('./clinics.html'), platform: r('./platform.html') },
     },
   },
 });
