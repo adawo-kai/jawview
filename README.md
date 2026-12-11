@@ -42,20 +42,20 @@
 
 ## Как это выглядит
 
-![Просмотрщик: простой вид — зубы в 3D и два главных действия](docs/viewer-simple.png)
+![Просмотрщик: простой вид — зубы в 3D и два главных действия](docs/viewer-simple.jpg)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/viewer-3d.png" alt="Подробный вид: зубы в 3D с номерами FDI, схема зубов"><br><sub><b>Зубы в 3D</b> с номерами FDI и схемой зубов</sub></td>
-    <td width="50%"><img src="docs/viewer-slices.png" alt="Три среза с общим перекрестием и 3D"><br><sub><b>Срезы</b>: три плоскости, контраст, линейка и угол</sub></td>
+    <td width="50%"><img src="docs/viewer-3d.jpg" alt="Подробный вид: зубы в 3D с номерами FDI, схема зубов"><br><sub><b>Зубы в 3D</b> с номерами FDI и схемой зубов</sub></td>
+    <td width="50%"><img src="docs/viewer-slices.jpg" alt="Три среза с общим перекрестием и 3D"><br><sub><b>Срезы</b>: три плоскости, контраст, линейка и угол</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/viewer-pano.png" alt="Панорама по дуге зубов и поперечные срезы"><br><sub><b>Панорама</b> по дуге зубов и поперечные срезы</sub></td>
-    <td><img src="docs/landing.png" alt="Главная страница с живым демо-снимком"><br><sub><b>Главная</b>: настоящий демо-снимок оживает при прокрутке</sub></td>
+    <td><img src="docs/viewer-pano.jpg" alt="Панорама по дуге зубов и поперечные срезы"><br><sub><b>Панорама</b> по дуге зубов и поперечные срезы</sub></td>
+    <td><img src="docs/landing.jpg" alt="Главная страница с живым демо-снимком"><br><sub><b>Главная</b>: настоящий демо-снимок оживает при прокрутке</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/clinics.png" alt="Страница для клиник"><br><sub><b>Для клиник</b>: свой файл «Открыть снимок» для флешки</sub></td>
-    <td align="center"><img src="docs/mobile-viewer.png" width="230" alt="Просмотрщик на телефоне"><br><sub><b>Телефон</b>: всё помещается в 390 px</sub></td>
+    <td><img src="docs/clinics.jpg" alt="Страница для клиник"><br><sub><b>Для клиник</b>: свой файл «Открыть снимок» для флешки</sub></td>
+    <td align="center"><img src="docs/mobile-viewer.jpg" width="230" alt="Просмотрщик на телефоне"><br><sub><b>Телефон</b>: всё помещается в 390 px</sub></td>
   </tr>
 </table>
 
@@ -305,4 +305,4 @@ node scripts/pack-sample.mjs lite/ public/samples/sts-int-010/lite.js "STS-3D-To
 ## Источники
 
 - Демо-снимки: набор **STS-3D-Tooth**. Wang et al., «A multi-modal dental dataset for semi-supervised deep learning image segmentation», *Scientific Data* 12, 117 (2025), doi:10.1038/s41597-024-04306-9. Лицензия CC BY 4.0.
-- Шрифты: Golos Text и Unbounded (SIL Open Font License), через fontsource.
+- Шрифты: Golos Text (SIL Open Font License) и Ubuntu Sans (Ubuntu Font Licence 1.0), через fontsource.
