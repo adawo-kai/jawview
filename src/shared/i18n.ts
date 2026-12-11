@@ -53,6 +53,7 @@ export function applyI18n(root: ParentNode = document) {
     el.setAttribute('aria-label', t(el.dataset.i18nTitle!));
   });
   root.querySelectorAll<HTMLInputElement>('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh!); });
+  root.querySelectorAll<HTMLImageElement>('[data-i18n-alt]').forEach((el) => { el.alt = t(el.dataset.i18nAlt!); });
   const title = document.querySelector<HTMLElement>('[data-i18n-doc-title]');
   if (title) document.title = t(title.dataset.i18nDocTitle!);
 }

@@ -1,7 +1,6 @@
 // Страница прототипа (platform.html): две двери — кабинет пациента на сайте и приложение для
 // клиник, демо-входы, кто что видит, сброс демо. Данные выдуманные и живут только в браузере.
 import '@fontsource-variable/golos-text';
-import '@fontsource-variable/unbounded';
 import '../styles/base.css';
 import '../styles/platform.css';
 import '../styles/hub.css';

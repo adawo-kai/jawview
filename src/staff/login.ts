@@ -26,6 +26,8 @@ export function resetAuth() { login = null; reg = { step: 1 }; clearDrafts('a-co
 const shell = (...kids: (Node | null)[]) => h('div', { class: 'auth' },
   h('div', { class: 'auth-brand' },
     h('a', { class: 'logo', href: '../index.html' }, h('span', { class: 'wordmark', role: 'img', 'aria-label': 'Jawview' }, h('span', { 'aria-hidden': 'true' }, 'Ja', h('b', {}, 'w'), 'iew'))),
+    // те же срезы, что врач видит в просмотрщике; картинка задана в CSS (staff.css), разметка — пустая рамка
+    h('div', { class: 'auth-img', 'aria-hidden': 'true' }),
     h('p', {}, t('st.brand'))),
   h('div', { class: 'auth-card' }, ...kids));
 

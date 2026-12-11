@@ -3,7 +3,6 @@
 // приём, заключение врача, отметки «что беспокоит», свой снимок, переписка и профиль.
 // Все данные берутся у «сервера» (store.ts) от имени пациента: чужого он не получит.
 import '@fontsource-variable/golos-text';
-import '@fontsource-variable/unbounded';
 import '../styles/base.css';
 import '../styles/platform.css';
 import '../styles/patient.css';

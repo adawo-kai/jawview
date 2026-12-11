@@ -1,5 +1,4 @@
 import '@fontsource-variable/golos-text';
-import '@fontsource-variable/unbounded';
 import '../styles/base.css';
 import '../styles/viewer.css';
 import { initI18n, onLang, t, lang } from '../shared/i18n';

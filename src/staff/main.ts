@@ -2,7 +2,6 @@
 // компьютер и телефон как приложение. Вход — по телефону и коду из SMS.
 // Здесь оболочка: меню, маршруты, синхронизация вкладок, автоматический выход.
 import '@fontsource-variable/golos-text';
-import '@fontsource-variable/unbounded';
 import '../styles/base.css';
 import '../styles/platform.css';
 import '../styles/staff.css';

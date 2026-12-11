@@ -1,5 +1,4 @@
 import '@fontsource-variable/golos-text';
-import '@fontsource-variable/unbounded';
 import '../styles/base.css';
 import '../styles/home.css';
 import { initI18n, onLang, t } from '../shared/i18n';
@@ -19,25 +18,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const clamp = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const smooth = (x: number) => x * x * (3 - 2 * x);
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-// ---------- Текст: слова для анимаций ----------
-function splitText() {
-  document.querySelectorAll<HTMLElement>('[data-split]').forEach((el) => {
-    const text = (el.textContent ?? '').trim();
-    el.setAttribute('aria-label', text);
-    el.innerHTML = text.split(/\s+/).map((w, i) => `<span class="w" aria-hidden="true"><span style="--i:${i}">${esc(w)}</span></span>`).join(' ');
-  });
-  document.querySelectorAll<HTMLElement>('[data-words]').forEach((el) => {
-    const text = (el.textContent ?? '').trim();
-    el.innerHTML = text.split(/\s+/).map((w) => `<span class="wd">${esc(w)}</span>`).join(' ');
-  });
-}
-splitText();
-onLang(() => { splitText(); words = [...document.querySelectorAll<HTMLElement>('#quoteText .wd')]; lastTag = 0; });
-
-// заголовок первого экрана поднимается сразу
-requestAnimationFrame(() => document.querySelector('.ch-hero h1')?.classList.add('in'));
+onLang(() => { lastTag = 0; });
 
 // ---------- Шапка: тёмная или светлая по разделу под ней ----------
 const hd = $('hd');
@@ -45,32 +27,6 @@ const themeIO = new IntersectionObserver((ents) => {
   for (const en of ents) if (en.isIntersecting) hd.classList.toggle('light', (en.target as HTMLElement).dataset.theme === 'light');
 }, { rootMargin: '-34px 0px -96% 0px' });
 document.querySelectorAll('[data-theme]').forEach((s) => themeIO.observe(s));
-
-// ---------- Появление блоков ----------
-const revealIO = new IntersectionObserver((ents) => {
-  for (const en of ents) {
-    if (!en.isIntersecting) continue;
-    en.target.classList.add('in');
-    revealIO.unobserve(en.target);
-  }
-}, { threshold: 0.18, rootMargin: '0px 0px -8% 0px' });
-document.querySelectorAll<HTMLElement>('[data-reveal], .title[data-split], #net').forEach((el) => {
-  const sib = el.parentElement ? [...el.parentElement.children].filter((c) => c.hasAttribute('data-reveal')) : [];
-  const i = sib.indexOf(el);
-  if (i > 0) el.style.setProperty('--rd', `${i * 0.09}s`);
-  revealIO.observe(el);
-});
-
-// «connect-src 'none'» печатается, когда схема сети видна
-const netIO = new IntersectionObserver(([en]) => {
-  if (!en.isIntersecting) return;
-  netIO.disconnect();
-  const code = "connect-src 'none';", out = $('cspType');
-  if (reduced) { out.textContent = code; return; }
-  let i = 0;
-  const timer = setInterval(() => { out.textContent = code.slice(0, ++i); if (i >= code.length) clearInterval(timer); }, 55);
-}, { threshold: 0.5 });
-netIO.observe($('net'));
 
 // ---------- Снимок ----------
 let WL = { center: 700, width: 3000 };
@@ -168,7 +124,6 @@ const chapterOf = (p: number) => { let i = 0; while (i < SEG.length - 2 && p >= 
 const stage = $('top');
 const chEls = [...document.querySelectorAll<HTMLElement>('.ch')];
 const railEls = [...document.querySelectorAll<HTMLElement>('.rail li')];
-let words = [...document.querySelectorAll<HTMLElement>('#quoteText .wd')];
 let lastTag = 0;
 
 function stageProgress() {
@@ -259,7 +214,7 @@ async function start() {
     if (ch !== curCh) {
       curCh = ch;
       chEls.forEach((el, i) => el.classList.toggle('on', i === ch && (i !== 0 || p < 0.065 || reduced)));
-      railEls.forEach((el, i) => el.classList.toggle('on', i === ch));
+      railEls.forEach((el, i) => { el.classList.toggle('on', i === ch); const b = el.querySelector('button'); if (i === ch) b?.setAttribute('aria-current', 'step'); else b?.removeAttribute('aria-current'); });
     }
     // первый экран со своими кнопками ушёл — показываем кнопки на время вращения снимка
     const act = !(ch === 0 && (p < 0.065 || reduced));
@@ -351,24 +306,18 @@ async function start() {
   addEventListener('resize', () => { clearTimeout(rt); rt = window.setTimeout(() => { lastSliceZ = -1; }, 150); });
 }
 
-// ---------- Прокрутка: линия шагов и слова цитаты ----------
-const stepsWrap = document.querySelector<HTMLElement>('.steps-wrap')!;
-const stepsLine = $('stepsLine');
-const stepLis = [...document.querySelectorAll<HTMLElement>('.steps li')];
-const quote = $('quoteText');
-function onScroll() {
-  const vh = innerHeight;
-  const r = stepsWrap.getBoundingClientRect();
-  const sp = reduced ? (r.top < vh * 0.8 ? 1 : 0) : clamp((vh * 0.78 - r.top) / (r.height * 0.9));
-  stepsLine.parentElement!.style.setProperty('--p', sp.toFixed(3));
-  stepLis.forEach((li, i) => li.classList.toggle('lit', sp >= i / (stepLis.length - 1) - 0.02));
-  const q = quote.getBoundingClientRect();
-  const qp = reduced ? 1 : clamp((vh * 0.82 - q.top) / (q.height + vh * 0.25));
-  const n = Math.round(qp * words.length);
-  words.forEach((w, i) => w.classList.toggle('lit', i < n));
-  hd.classList.toggle('scrolled', scrollY > 10);
-}
-addEventListener('scroll', onScroll, { passive: true });
-onScroll();
+// ---------- Оглавление глав: переход к главе ----------
+/** Положение прокрутки внутри сцены, где глава видна целиком */
+const GO = [0, 0.3, 0.5, 0.66, 0.97];
+railEls.forEach((li, i) => {
+  li.querySelector('button')?.addEventListener('click', () => {
+    const total = stage.offsetHeight - innerHeight;
+    const p = reduced ? SNAP[i] + 0.001 : GO[i];
+    scrollTo({ top: stage.offsetTop + p * total, behavior: reduced ? 'auto' : 'smooth' });
+  });
+});
+
+addEventListener('scroll', () => hd.classList.toggle('scrolled', scrollY > 10), { passive: true });
+hd.classList.toggle('scrolled', scrollY > 10);
 
 start();

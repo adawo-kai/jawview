@@ -1,7 +1,6 @@
 // Страница «Для клиник»: клиника вписывает название (и логотип), получает офлайн-файл Jawview
 // со своими данными и печатает памятку для пациента. Всё собирается в браузере.
 import '@fontsource-variable/golos-text';
-import '@fontsource-variable/unbounded';
 import '../styles/base.css';
 import '../styles/home.css';
 import '../styles/clinics.css';

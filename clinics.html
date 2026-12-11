@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Jawview для клиник: положите на флешку пациента один файл рядом со снимком — и пациент откроет свой 3D-снимок на любом компьютере, без установки и без интернета." />
-  <meta name="theme-color" content="#071014" />
+  <meta name="theme-color" content="#0b1013" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Jawview" />
   <meta property="og:locale" content="ru_RU" />
@@ -43,26 +43,26 @@
   </header>
 
   <main id="main">
+    <!-- Первый экран: флешка пациента. Название клиники из формы появляется на ней -->
     <section class="c-hero" data-theme="dark">
-      <div class="c-glow" aria-hidden="true"></div>
       <div class="wrap c-hero-grid">
         <div class="c-hero-text">
           <h1 data-i18n="c.title">Пациент откроет свой снимок сам — без вашей программы</h1>
-          <p class="c-lead" data-i18n="c.lead">Запишите на флешку рядом со снимком один файл Jawview. Он откроется на любом компьютере в обычном браузере: без установки, без интернета, на кыргызском, русском или английском.</p>
+          <p class="c-lead" data-i18n="c.lead">Запишите на флешку рядом со снимком один файл Jawview.</p>
           <div class="actions">
             <a class="btn btn-sun btn-lg" href="#make" data-i18n="c.cta">Подготовить файл</a>
-            <a class="btn btn-glass btn-lg" href="./viewer.html?demo=2" data-i18n="c.seeDemo">Как это видит пациент</a>
+            <a class="btn btn-line-d btn-lg" href="./viewer.html?demo=2" data-i18n="c.seeDemo">Как это видит пациент</a>
           </div>
         </div>
-        <div class="usb" aria-hidden="true">
-          <div class="usb-body"><span class="usb-cap"></span><span class="usb-name" id="usbName">USB</span></div>
-          <ul class="usb-files">
-            <li><span class="fi fi-dir"></span>DICOM/</li>
-            <li><span class="fi"></span>DICOMDIR</li>
-            <li class="strike"><span class="fi"></span>Viewer.exe</li>
-            <li class="hl"><span class="fi fi-tish"></span><span id="usbFile">Открыть снимок — Jawview.html</span></li>
+        <figure class="disc usb" aria-hidden="true">
+          <figcaption><svg class="disc-i" viewBox="0 0 24 24"><rect x="6" y="9" width="12" height="13" rx="2"/><path d="M8.5 9V3.5h7V9"/><path d="M10.5 5.5v1.5M13.5 5.5v1.5"/></svg><span class="usb-name" id="usbName">USB</span></figcaption>
+          <ul>
+            <li><span class="d-ico d-dir"></span><b>DICOM</b><span class="d-note" data-i18n="l.disc.files"></span></li>
+            <li><span class="d-ico"></span><b>DICOMDIR</b><span class="d-note" data-i18n="l.disc.index"></span></li>
+            <li class="d-skip"><span class="d-ico d-exe"></span><b>Viewer.exe</b><span class="d-note" data-i18n="l.disc.exe"></span></li>
+            <li class="d-new"><span class="d-ico d-jv"></span><b id="usbFile">Открыть снимок — Jawview.html</b><span class="d-note" data-i18n="l.disc.ours"></span></li>
           </ul>
-        </div>
+        </figure>
       </div>
     </section>
 
@@ -70,30 +70,27 @@
       <div class="wrap c-why-grid">
         <div>
           <h2 data-i18n="c.why1.t">Программа с диска часто не запускается</h2>
-          <p data-i18n="c.why1.p">У пациента Mac, телефон или рабочий ноутбук без прав на установку, антивирус блокирует .exe, а дисковода давно нет. Jawview — это страница в браузере, ей ничего этого не нужно.</p>
+          <p data-i18n="c.why1.p"></p>
         </div>
         <div>
           <h2 data-i18n="c.why2.t">Снимок не уходит в интернет</h2>
-          <p data-i18n="c.why2.p">Файл работает без сети и физически не может ничего отправить: это запрещено самой страницей. Данные пациента остаются на его компьютере.</p>
+          <p data-i18n="c.why2.p"></p>
         </div>
         <div>
           <h2 data-i18n="c.why3.t">Пациент приходит с конкретными вопросами</h2>
-          <p data-i18n="c.why3.p">Он видит зубы в 3D, отмечает, что беспокоит, и приносит отчёт с номерами зубов по FDI. Разговор на приёме становится короче и понятнее.</p>
+          <p data-i18n="c.why3.p"></p>
         </div>
       </div>
     </section>
 
     <section class="how c-how" id="how" data-theme="light">
-      <div class="wrap">
+      <div class="wrap how-grid">
         <h2 class="title" data-i18n="c.how.title">Как это работает</h2>
-        <div class="steps-wrap">
-          <div class="steps-line" aria-hidden="true"><i></i></div>
-          <ol class="steps">
-            <li class="lit"><span class="step-n">1</span><h3 data-i18n="c.how.s1t">Подготовьте файл один раз</h3><p data-i18n="c.how.s1">Впишите ниже название клиники и скачайте файл. Он подходит для всех пациентов.</p></li>
-            <li class="lit"><span class="step-n">2</span><h3 data-i18n="c.how.s2t">Запишите его рядом со снимком</h3><p data-i18n="c.how.s2">Копируйте файл на каждую флешку или диск в ту же папку, где лежит снимок. Свою программу можно оставить.</p></li>
-            <li class="lit"><span class="step-n">3</span><h3 data-i18n="c.how.s3t">Пациент открывает файл</h3><p data-i18n="c.how.s3">Двойной щелчок, затем «Выбрать папку» — и снимок открыт. Подсказка об этом есть в самом файле и в памятке.</p></li>
-          </ol>
-        </div>
+        <ol class="steps">
+          <li><span class="step-n" aria-hidden="true">1</span><h3 data-i18n="c.how.s1t"></h3><p data-i18n="c.how.s1"></p></li>
+          <li><span class="step-n" aria-hidden="true">2</span><h3 data-i18n="c.how.s2t"></h3><p data-i18n="c.how.s2"></p></li>
+          <li><span class="step-n" aria-hidden="true">3</span><h3 data-i18n="c.how.s3t"></h3><p data-i18n="c.how.s3"></p></li>
+        </ol>
       </div>
     </section>
 
@@ -124,7 +121,7 @@
             <button type="submit" class="btn btn-sun btn-lg" id="fDownload" data-i18n="c.f.download">Скачать файл для клиники</button>
             <button type="button" class="btn-text" id="fPlain" data-i18n="c.f.plain">Скачать без названия клиники</button>
           </div>
-          <p class="c-small" data-i18n="c.f.note">Файл собирается прямо в вашем браузере, название и логотип никуда не отправляются. Файл не зависит от нашего сайта и продолжит работать, даже если сайт будет недоступен.</p>
+          <p class="c-small" data-i18n="c.f.note"></p>
         </form>
 
         <div class="c-preview" aria-label="Preview">
@@ -138,19 +135,19 @@
               <div class="pv-hello" id="pvHello" hidden><img id="pvHelloLogo" alt="" hidden /><p id="pvHelloText"></p></div>
               <p class="pv-title" data-i18n="start.title">Перетащите сюда папку со снимком</p>
               <div class="pv-btns"><span data-i18n="start.pickFolder">Выбрать папку</span><span data-i18n="start.pickFiles">Выбрать файлы</span></div>
-              <p class="pv-hint" data-i18n="usb.hint">Открыли этот файл с флешки или диска из клиники? Нажмите «Выбрать папку» и укажите папку со снимком рядом с этим файлом — обычно она называется DICOM.</p>
+              <p class="pv-hint" data-i18n="usb.hint"></p>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="c-leaflet" id="leaflet" data-theme="dark">
+    <section class="c-leaflet" id="leaflet" data-theme="light">
       <div class="wrap c-leaflet-grid">
         <div class="c-leaflet-text">
           <h2 class="title" data-i18n="c.leaf.title">Памятка в конверт к флешке</h2>
-          <p data-i18n="c.leaf.p">Распечатайте и вложите вместе с флешкой: три шага, чтобы открыть снимок. Язык памятки — тот, что выбран на сайте.</p>
-          <button type="button" class="btn btn-sun btn-lg" id="printLeaflet" data-i18n="c.leaf.print">Распечатать памятку</button>
+          <p data-i18n="c.leaf.p"></p>
+          <button type="button" class="btn btn-ink btn-lg" id="printLeaflet" data-i18n="c.leaf.print">Распечатать памятку</button>
         </div>
         <article class="leaflet" id="leafletCard">
           <header><svg viewBox="0 0 452 228" aria-hidden="true"><use href="#wv" /></svg><b id="leafClinic" data-i18n="c.leaf.h">Ваш 3D-снимок зубов</b></header>
@@ -159,7 +156,7 @@
             <li data-i18n="c.leaf.s2">Дважды щёлкните по файлу «Открыть снимок — Jawview». Он откроется в браузере, интернет не нужен.</li>
             <li data-i18n="c.leaf.s3">Нажмите «Выбрать папку» и выберите папку со снимком на этой флешке.</li>
           </ol>
-          <p data-i18n="c.leaf.tip">Поворачивайте зубы мышью, нажимайте на зуб, отмечайте, что беспокоит, и покажите отчёт врачу.</p>
+          <p data-i18n="c.leaf.tip"></p>
           <footer id="leafContact"></footer>
         </article>
       </div>
@@ -169,9 +166,9 @@
       <div class="wrap c-link-grid">
         <div class="c-link-text">
           <h2 class="title" data-i18n="c.next.title">После снимка&nbsp;— разговор с пациентом</h2>
-          <p data-i18n="c.next.p">Следующий шаг, который мы делаем: пациент отмечает на своём снимке, что беспокоит, и пишет вашему врачу. Врач отвечает, ставит диагноз и зовёт на приём. Сам снимок никуда не загружается — через Jawview идут только сообщения и отметки по зубам.</p>
+          <p data-i18n="c.next.p"></p>
           <a class="btn btn-ink btn-lg" href="./platform.html" data-i18n="c.next.cta">Посмотреть прототип</a>
-          <p class="c-link-note" data-i18n="c.next.note">Это прототип: данные выдуманные и остаются в вашем браузере.</p>
+          <p class="c-link-note" data-i18n="c.next.note"></p>
         </div>
         <figure class="c-chat" aria-hidden="true">
           <div class="cc-msg cc-pt">
@@ -191,15 +188,22 @@
   <footer class="ft c-ft" data-theme="dark">
     <div class="wrap">
       <div class="ft-grid">
-        <p class="ft-disc" data-i18n="l.foot.disclaimer"></p>
-        <p class="ft-disc"><a class="ft-link" href="./index.html" data-i18n="l.cta.open">Открыть снимок</a></p>
-        <div class="ft-meta">
+        <div class="ft-brand">
+          <span class="wordmark" role="img" aria-label="Jawview"><span aria-hidden="true">Ja<b>w</b>iew</span></span>
           <span data-i18n="l.foot.made"></span>
-          <span data-i18n="l.foot.ky"></span>
           <div data-lang-switch></div>
         </div>
+        <nav class="ft-links" data-i18n-title="l.foot.nav">
+          <a href="./index.html" data-i18n="l.cta.open">Открыть снимок</a>
+          <a href="./app/" data-i18n="c.login">Вход для клиник</a>
+          <a href="./platform.html" data-i18n="c.next.cta">Посмотреть прототип</a>
+          <a href="https://github.com/adawo-kai/jawview" rel="noopener" data-i18n="l.foot.code">Исходный код</a>
+        </nav>
+        <div class="ft-legal">
+          <p data-i18n="l.foot.disclaimer"></p>
+          <p data-i18n="l.foot.ky"></p>
+        </div>
       </div>
-      <div class="ft-mark" aria-hidden="true"><span class="wordmark"><span>Ja<b>w</b>iew</span></span></div>
     </div>
   </footer>
 
