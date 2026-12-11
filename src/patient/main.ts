@@ -409,14 +409,14 @@ function profileView(a: Actor) {
           row(t('pt.profile.code'), h('span', { class: 'mono' }, masked)),
           row(t('pt.profile.scan'), day(p.scanDate)),
           row(t('pt.profile.since'), p.joinedAt ? day(localDate(p.joinedAt)) : '—'))),
-        section(t('pt.profile.notify'), h('div', { class: 'card' },
+        section(t('pt.profile.notify'), h('div', { class: 'card flat' },
           radios('notify', t('pt.profile.notifyQ'), PATIENT_NOTIFY.map((n) => [n, t(`pt.notify.${n}`), t(`pt.notify.${n}H`)] as [string, string, string]), p.notify, (v) => {
             try { store.updateProfile(a, { notify: v }); toast(t('pt.profile.saved'), { kind: 'ok' }); } catch (e) { toast(errText(e), { kind: 'err' }); }
             render();
           }),
           h('p', { class: 'muted small' }, t('pt.profile.notifyProto')))),
-        section(t('pt.profile.lang'), h('div', { class: 'card' }, langPicker())),
-        section(t('pt.profile.data'), h('div', { class: 'card' },
+        section(t('pt.profile.lang'), h('div', { class: 'card flat' }, langPicker())),
+        section(t('pt.profile.data'), h('div', { class: 'card flat pt-data' },
           h('p', {}, t('pt.profile.dataText')),
           h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => exportData(a) }, icon('download'), t('pt.profile.export'))))),
       h('aside', { class: 'pt-side' },

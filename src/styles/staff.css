@@ -203,12 +203,12 @@ a.prow:hover { background: var(--surface-2); }
 }
 .ib-list { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .ib-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 10px 16px; border-bottom: 1px solid var(--line-2); }
-.ib-h h1 { font-size: 20px; overflow-wrap: normal; }
+.ib-h h1 { font-size: 25px; overflow-wrap: normal; }
 .ib-ul { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1; }
 .ib-list > .empty { margin: 12px; }
 .ib-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 6px; text-decoration: none; }
 .ib-item:hover { background: var(--surface-2); }
-.ib-item.on { background: #e6eef1; }
+.ib-item.on { background: var(--lightbox); box-shadow: inset 3px 0 0 var(--sun); border-radius: 0 6px 6px 0; }
 .ib-main { display: grid; min-width: 0; }
 .ib-top { display: flex; justify-content: space-between; gap: 8px; }
 .ib-top b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -222,7 +222,7 @@ a.prow:hover { background: var(--surface-2); }
 .conv-empty .lock-note { max-width: 46ch; }
 .conv-h { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-2); }
 .conv-ht { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.conv-ht h2 { font-size: 16.5px; }
+.conv-ht h2 { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 700; font-size: 21px; line-height: 1.1; }
 .conv-ht h2 a { text-decoration: none; }
 .conv-ht h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .conv-ht p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
@@ -257,6 +257,8 @@ a.prow:hover { background: var(--surface-2); }
 @media (min-width: 640px) { .row-when { grid-template-columns: minmax(200px, 260px) 1fr; } }
 
 /* карточка пациента */
+/* сведения справа — листом под линейкой, вровень с разделами слева */
+.pc-side > .kvs.card { background: none; border: 0; border-top: 2px solid var(--ink); border-radius: 0; padding: 2px 0 0; }
 .pc-h { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .pc-ht { display: grid; gap: 6px; min-width: 0; flex: 1 1 260px; }
 .pc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--ink-2); font-size: 14px; }
@@ -277,9 +279,20 @@ a.prow:hover { background: var(--surface-2); }
 .appt.past { opacity: .62; }
 
 /* команда */
-.team-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
-.member { display: grid; gap: 12px; align-content: start; }
+/* команда — таблицей, как список пациентов: строка на человека */
+.team-l { list-style: none; margin: 0; padding: 0; display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.member { display: grid; gap: 12px; align-content: start; border: 0; border-radius: 0; border-bottom: 1px solid var(--line-2); }
+.member:last-child { border-bottom: 0; }
 .member.off { background: var(--surface-2); }
+@media (min-width: 1240px) {
+  /* столбцы общие на всю таблицу: имя, роли, контакты, действия — ровно друг под другом */
+  .team-l { grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1.1fr) auto; }
+  .member { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: 16px; padding: 14px 18px; }
+  .member .m-acts { flex-wrap: nowrap; }
+  .member .m-kv { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .member .m-kv div { justify-content: flex-start; gap: 8px; }
+  .member .m-acts { padding-top: 0; border-top: 0; justify-content: flex-end; }
+}
 .member.off .ava { filter: grayscale(1); opacity: .7; }
 .m-top { display: flex; gap: 12px; align-items: center; }
 .m-id { display: grid; min-width: 0; }

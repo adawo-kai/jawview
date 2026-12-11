@@ -2,7 +2,7 @@
 // всплывающие сообщения, диалоги, аватары, время, файлы. Всё собирается через h() — текст людей
 // попадает на страницу только как текст.
 import { LANGS, lang, setLang, t } from '../shared/i18n';
-import { $, LOCALE, day, h } from './dom';
+import { $, KY_INTL, LOCALE, day, h, kyAgo } from './dom';
 import { icon } from './icons';
 import { seedText } from './strings';
 import { FormError, localDate } from './store';
@@ -179,10 +179,12 @@ export const firstName = (name: string) => L(name).trim().split(/\s+/)[0] ?? '';
 export function ago(at: number, now = Date.now()) {
   const s = Math.max(0, Math.round((now - at) / 1000));
   if (s < 60) return t('pl.justNow');
-  const rtf = new Intl.RelativeTimeFormat(LOCALE[lang()], { numeric: 'auto', style: 'short' });
-  if (s < 3600) return rtf.format(-Math.floor(s / 60), 'minute');
-  if (s < 86_400) return rtf.format(-Math.floor(s / 3600), 'hour');
-  if (s < 7 * 86_400) return rtf.format(-Math.floor(s / 86_400), 'day');
+  // в Chrome нет киргизского ICU — см. kyDate в dom.ts
+  const rtf = lang() === 'ky' && !KY_INTL ? null : new Intl.RelativeTimeFormat(LOCALE[lang()], { numeric: 'auto', style: 'short' });
+  const rel = (n: number, unit: 'minute' | 'hour' | 'day') => (rtf ? rtf.format(-n, unit) : kyAgo(n, unit));
+  if (s < 3600) return rel(Math.floor(s / 60), 'minute');
+  if (s < 86_400) return rel(Math.floor(s / 3600), 'hour');
+  if (s < 7 * 86_400) return rel(Math.floor(s / 86_400), 'day');
   return day(localDate(at));
 }
 /** Сколько длится ожидание: «12 мин», «3 ч», «2 дн.» */

@@ -54,7 +54,38 @@ function append(el: Element, kids: Child[]) {
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
 export const LOCALE = { ky: 'ky-KG', ru: 'ru-RU', en: 'en-GB' } as const;
-const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(LOCALE[lang()], o);
+/** Chrome несёт урезанный ICU без киргизского: Intl для ky-KG молча отдаёт русские даты
+ *  («понедельник, 14 декабря» посреди киргизского кабинета). Тогда даты собираем сами — по данным
+ *  CLDR для ky; tests/ky-dates.test.ts сверяет их с полным ICU. */
+export const KY_INTL = (() => { try { return Intl.DateTimeFormat.supportedLocalesOf(['ky']).length > 0; } catch { return false; } })();
+const KY = {
+  m: 'январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь'.split(' '),
+  ms: 'янв. фев. мар. апр. май июн. июл. авг. сен. окт. ноя. дек.'.split(' '),
+  /** месяц сам по себе, без числа: «Дек» */
+  m1: 'Янв Фев Мар Апр Май Июн Июл Авг Сен Окт Ноя Дек'.split(' '),
+  w: 'жекшемби дүйшөмбү шейшемби шаршемби бейшемби жума ишемби'.split(' '),
+  ws: 'жек. дүй. шейш. шарш. бейш. жума ишм.'.split(' '),
+};
+const p2 = (n: number) => String(n).padStart(2, '0');
+/** Дата по-киргизски без Intl, порядок как в CLDR: «2026-ж., 14-декабрь, дүйшөмбү», «14-дек., дүй.», «14-декабрь 10:30» */
+export function kyDate(d: Date, o: Intl.DateTimeFormatOptions): string {
+  const time = o.hour ? `${p2(d.getHours())}:${p2(d.getMinutes())}` : '';
+  const wd = o.weekday ? (o.weekday === 'long' ? KY.w : KY.ws)[d.getDay()] : '';
+  if (!o.day) return [o.month ? (o.month === 'long' ? cap(KY.m[d.getMonth()]) : KY.m1[d.getMonth()]) : '', wd, time].filter(Boolean).join(' ');
+  let s = `${d.getDate()}-${(o.month === 'long' ? KY.m : KY.ms)[d.getMonth()]}`;
+  if (o.year) s = `${d.getFullYear()}-ж., ${s}`;
+  if (wd) s += `, ${wd}`;
+  if (time) s += ` ${time}`;
+  return s;
+}
+/** «5 мүн. мурун», «3 саат. мурун», «кечээ», «мурдагы күнү», «3 күн мурун» — как Intl.RelativeTimeFormat в ky */
+export function kyAgo(n: number, unit: 'minute' | 'hour' | 'day'): string {
+  if (unit === 'day' && n === 1) return 'кечээ';
+  if (unit === 'day' && n === 2) return 'мурдагы күнү';
+  return `${n} ${unit === 'minute' ? 'мүн.' : unit === 'hour' ? 'саат.' : 'күн'} мурун`;
+}
+const fmt = (o: Intl.DateTimeFormatOptions): { format: (d: Date) => string } =>
+  lang() === 'ky' && !KY_INTL ? { format: (d: Date) => kyDate(d, o) } : new Intl.DateTimeFormat(LOCALE[lang()], o);
 /** Начало суток по местному времени */
 const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 /** Сколько календарных дней от «сегодня» до t: 0 — сегодня, 1 — завтра, -1 — вчера */

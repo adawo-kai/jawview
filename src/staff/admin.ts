@@ -192,10 +192,10 @@ export function clinicView(a: Actor) {
           s.admin ? clinicForm(a, c) : [h('p', { class: 'note' }, icon('lock'), t('st.clinic.viewOnly')), clinicRead(c)])),
       h('aside', { class: 'col-side' },
         h('section', { class: 'blk' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.clinic.link'))),
-          h('div', { class: 'card' },
+          h('div', { class: 'card flat' },
             h('p', {}, t('st.clinic.linkText')),
             h('p', { class: 'url-box mono' }, url),
             h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'copy-url', onclick: () => copy(url) }, icon('copy'), t('st.clinic.copy')))),
         h('section', { class: 'blk' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.clinic.privacy'))),
-          h('div', { class: 'card' }, h('ul', { class: 'ticks' }, h('li', {}, t('st.clinic.p1')), h('li', {}, t('st.clinic.p2')), h('li', {}, t('st.clinic.p3'))))))));
+          h('div', { class: 'card flat' }, h('ul', { class: 'ticks' }, h('li', {}, t('st.clinic.p1')), h('li', {}, t('st.clinic.p2')), h('li', {}, t('st.clinic.p3'))))))));
 }

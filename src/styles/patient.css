@@ -56,24 +56,19 @@ body.in .pt-tabs { display: flex; gap: 4px; }
   display: grid; gap: 18px; padding: clamp(20px, 4vw, 32px); border-radius: 10px; color: var(--bone);
   background: var(--night);
 }
-.pt-hero h1 { color: #fff; font-size: clamp(25px, 3.4vw, 36px); }
+.pt-hero h1 { color: var(--bone); font-weight: 700; font-size: clamp(32px, 4.6vw, 52px); line-height: .96; letter-spacing: -.012em; }
 .pt-clinic { color: var(--mist); font-size: 14px; font-weight: 560; }
-.journey { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.journey li { position: relative; display: grid; justify-items: start; gap: 8px; padding-right: 8px; font-size: 13.5px; color: var(--mist); }
-.journey li::before {
-  /* линия между шагами */
-  content: ''; position: absolute; left: 24px; right: 0; top: 11px; height: 2px; background: rgba(159, 180, 189, .25);
-}
-.journey li:last-child::before { display: none; }
+/* путь лечения — полоса глав, как оглавление на главной: пройденное залито жёлтым, текущее — наполовину */
+.journey { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.journey li { display: grid; gap: 10px; align-content: start; padding-right: 10px; font-size: 14px; font-weight: 560; color: var(--mist-2); }
+.journey li::before { content: ''; height: 3px; background: rgba(152, 168, 173, .24); }
 .journey li.j-done::before { background: var(--sun); }
-.j-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--mist-2); background: var(--night); }
-.j-dot .ic { width: 14px; height: 14px; stroke-width: 2.6; }
-.j-done .j-dot { background: var(--sun); border-color: var(--sun); color: #1c1700; }
-.j-done { color: var(--bone); }
-.j-now { color: #fff; font-weight: 650; }
-.j-now .j-dot { border-color: var(--sun); box-shadow: 0 0 0 4px rgba(242, 183, 5, .18); }
-.j-now .j-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--sun); }
-@media (max-width: 479px) { .journey li { font-size: 12px; } }
+.journey li.j-now::before { background: linear-gradient(90deg, var(--sun) 0 50%, rgba(152, 168, 173, .24) 50%); }
+.j-dot { display: none; }
+.journey li.j-done { color: var(--bone); }
+.journey li.j-now { color: #fff; font-weight: 650; }
+/* на телефоне по-киргизски слова длинные («Эмне тынчсыздандырат») — два шага в ряд */
+@media (max-width: 559px) { .journey { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 6px; } .journey li { overflow-wrap: anywhere; } }
 
 .notice {
   display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 8px; text-decoration: none;
@@ -84,12 +79,16 @@ body.in .pt-tabs { display: flex; gap: 4px; }
 .notice-b span { color: var(--ink-2); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-go { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; color: var(--sun-ink); white-space: nowrap; }
 
-.pt-side .card { display: grid; gap: 10px; justify-items: start; }
+/* правая колонка: сведения разделами с линейкой, без коробок */
+.pt-side { gap: 30px; }
+.pt-side .card { display: grid; gap: 10px; justify-items: start; background: none; border: 0; border-top: 2px solid var(--ink); border-radius: 0; padding: 12px 0 0; }
 .pt-side .card .btn { justify-self: stretch; }
+.pt-side .card-k { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 700; font-size: 23px; line-height: 1.05; color: var(--ink); margin-bottom: 2px; }
+.pt-side .card-k .ic { display: none; }
 .doc-row { display: flex; align-items: center; gap: 12px; }
 .doc-n { font-weight: 650; }
 .doc-s { color: var(--ink-3); font-size: 14px; }
-.scan-d { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 600; font-size: 16px; }
+.scan-d { font-weight: 650; }
 .privacy { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 13px; }
 .privacy .ic { width: 15px; height: 15px; }
 .cl-n { font-weight: 650; }
@@ -107,7 +106,7 @@ body.in .pt-tabs { display: flex; gap: 4px; }
 
 /* ---------- переписка ---------- */
 .chat-h { display: flex; align-items: center; gap: 12px; }
-.chat-h h1 { font-size: 21px; }
+.chat-h h1 { font-size: clamp(24px, 2.6vw, 30px); }
 .chat-h .muted { font-size: 14px; }
 .chat-body { min-height: 30vh; }
 .composer-wrap {
@@ -123,6 +122,9 @@ body.in .pt-tabs { display: flex; gap: 4px; }
 /* ---------- профиль ---------- */
 .pt-profile .kvs { padding-block: 2px; }
 .safe { display: grid; gap: 10px; justify-items: start; }
+.pt-data { display: grid; gap: 12px; justify-items: start; }
+.pt-data p { max-width: 56ch; color: var(--ink-2); }
+.pt-profile .pt-main { gap: 34px; }
 
 /* ---------- подвал и нижние вкладки ---------- */
 .pt-foot { max-width: 1120px; margin: 0 auto; padding: 22px 20px 34px; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 13px; color: var(--ink-3); }

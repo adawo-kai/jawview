@@ -181,12 +181,19 @@
 .ava.a3 { background: #d8eedf; color: #1f5a37; }
 .ava.a4 { background: #f2dcdc; color: #7a2a2f; }
 
+/* ---------- Разделы: узкий заголовок и линейка сверху — как на главной ---------- */
+.pt-sec > h2, .blk > h2, .blk-h > h2 { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 700; font-size: 23px; line-height: 1.05; letter-spacing: -.005em; }
+.pt-sec, .page .blk { border-top: 2px solid var(--ink); padding-top: 12px; }
+/* сведения — списком на странице, без коробки: коробка остаётся у того, с чем работают руками */
+.card.flat { background: none; border: 0; border-radius: 0; padding: 0; }
+.pt-sec > .kvs.card, .blk > .kvs.card { background: none; border: 0; border-radius: 0; padding: 0; }
+
 /* ---------- Карточки и пустые места ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; min-width: 0; }
 .card-k { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; color: var(--ink-3); }
 .card-k .ic { width: 16px; height: 16px; }
 .card-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.empty { border: 1.5px dashed var(--line); border-radius: 8px; padding: 22px 18px; text-align: center; display: grid; gap: 6px; justify-items: center; }
+.empty { border: 1px dashed #b5c0be; border-radius: 8px; padding: 22px 18px; text-align: center; display: grid; gap: 6px; justify-items: center; }
 .empty-t { font-weight: 650; }
 .empty-x { color: var(--ink-3); font-size: 14px; max-width: 44ch; }
 .empty .btn { margin-top: 8px; }
@@ -205,6 +212,7 @@
 .status-card.ok { background: var(--ok-bg); color: #164f34; border: 1px solid #a9dcc0; }
 .sc-t { font-weight: 700; }
 .url-box { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 6px; background: var(--surface-2); overflow-wrap: anywhere; margin: 10px 0 12px; }
+.card.flat .url-box { background: var(--surface); }
 
 /* ---------- Отметки и зубы ---------- */
 .st { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 650; white-space: nowrap; }
@@ -250,7 +258,9 @@
 /* ---------- Переписка ---------- */
 .thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .th-day, .th-new { display: flex; align-items: center; gap: 12px; margin: 16px 0 8px; font-size: 12.5px; font-weight: 650; color: var(--ink-3); }
-.th-day::before, .th-day::after, .th-new::before, .th-new::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.th-day::after, .th-new::before, .th-new::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+/* день — подписью слева, как дата на плёнке; линия уходит вправо */
+.th-day { margin-top: 22px; font-family: var(--font-display); font-stretch: var(--display-wdth); font-size: 15px; font-weight: 600; color: var(--ink-2); }
 .th-new { color: var(--sun-ink); }
 .th-new::before, .th-new::after { background: var(--sun); }
 .th-ev { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--ink-3); text-align: center; }
