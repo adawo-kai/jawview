@@ -19,19 +19,25 @@ body.clinic-app { min-height: 100dvh; }
 .auth-img { width: 100%; max-width: 620px; aspect-ratio: 1320 / 1013; border-radius: 6px; border: 1px solid rgba(236, 229, 216, .1); background: url('../landing/film-slices.jpg') center / cover no-repeat; }
 @media (max-width: 899px) { .auth-img { display: none; } }
 .auth-brand :focus-visible { outline-color: var(--sun); }
+.auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auth-brand .lang-switch { border: 1px solid rgba(159, 180, 189, .22); background: none; }
+.auth-brand .lang-switch button { color: var(--mist); }
+.auth-brand .lang-switch button:hover { color: var(--bone); }
+.auth-brand .lang-switch button[aria-pressed='true'] { background: rgba(237, 228, 211, .14); color: var(--bone); }
 @media (max-width: 899px) { .auth-brand { align-content: center; padding: 18px 20px; } .auth-brand p { font-size: 14px; } }
 .auth-card { display: grid; gap: 18px; align-content: start; width: min(100%, 480px); margin: 0 auto; padding: clamp(24px, 6vh, 72px) 20px 40px; }
+/* на компьютере форма — посередине высоты, а не прилипшей к верху */
+@media (min-width: 900px) { .auth-card { align-self: center; padding-block: 48px; } }
 .auth-card .lead { color: var(--ink-2); }
 .auth-alt { font-size: 14px; color: var(--ink-2); }
 .auth-alt a { font-weight: 650; }
-.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
-.steps li { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; color: var(--ink-3); }
-.steps li + li::before { content: ''; width: 18px; height: 1px; background: var(--line); }
-.step-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); font-size: 12px; }
-.step-n .ic { width: 13px; height: 13px; stroke-width: 2.6; }
-.steps .now { color: var(--ink); }
-.steps .now .step-n { background: var(--ink); border-color: var(--ink); color: #fff; }
-.steps .done .step-n { background: var(--sun); border-color: var(--sun); color: #1c1700; }
+/* шаги регистрации — полосой, как путь лечения у пациента: пройденное жёлтое, текущее чёрное */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.steps li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding-top: 9px; border-top: 3px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--ink-3); min-width: 0; overflow-wrap: anywhere; }
+.steps li.done { border-top-color: var(--sun); color: var(--ink-2); }
+.steps li.now { border-top-color: var(--ink); color: var(--ink); }
+.step-n { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 700; font-size: 15px; line-height: 1; }
+.step-n .ic { width: 13px; height: 13px; stroke-width: 2.8; vertical-align: -1px; color: var(--sun-ink); }
 
 /* ---------- меню слева ---------- */
 .side { display: none; }
@@ -121,6 +127,8 @@ body.clinic-app:not(.in) #app { padding: 0; max-width: none; }
 .blk-h .more-link { margin-left: auto; }
 .more-link { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .foot-note { max-width: 70ch; }
+.col-side .card.flat { display: grid; gap: 12px; justify-items: start; }
+.col-side .card.flat.inst { display: flex; }
 .page > .status-card { margin-bottom: 0; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-weight: 600; font-size: 14px; text-decoration: none; justify-self: start; }
 .back:hover { color: var(--ink); }
@@ -140,11 +148,11 @@ body.clinic-app:not(.in) #app { padding: 0; max-width: none; }
 .wait .ic { width: 15px; height: 15px; }
 @media (max-width: 640px) { .q-item { grid-template-columns: 36px minmax(0, 1fr) auto; } .q-item .mj { display: none; } }
 .agenda { padding: 0; }
-.ag-day { font-size: 12.5px; font-weight: 700; color: var(--ink-3); padding: 12px 0 4px; }
+.ag-day { font-family: var(--font-display); font-stretch: var(--display-wdth); font-size: 16px; font-weight: 600; color: var(--ink-2); padding: 16px 0 4px; }
 .ag-day:first-child { padding-top: 0; }
 .ag { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--line-2); }
 .ag:last-child { border-bottom: 0; }
-.ag-t { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.ag-t { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .ag-main { display: grid; min-width: 0; }
 .ag-n { font-weight: 650; text-decoration: none; }
 .ag-n:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -169,8 +177,15 @@ body.clinic-app:not(.in) #app { padding: 0; max-width: none; }
 .search { position: relative; flex: 1 1 280px; max-width: 460px; display: block; }
 .search .ic { position: absolute; left: 12px; top: 13px; color: var(--ink-3); pointer-events: none; }
 .jv .search input:not([type=checkbox]):not([type=radio]) { padding-left: 40px; }
-.filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
 .filters .fchip { flex: none; }
+/* этапы — вкладками с чертой снизу: выбранный — чёрная черта, число — узкими цифрами */
+.filters { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.filters::-webkit-scrollbar { display: none; }
+.filters .fchip { min-height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--ink-2); font-weight: 600; }
+.filters .fchip:hover { color: var(--ink); border-bottom-color: var(--line); }
+.filters .fchip[aria-pressed='true'] { background: none; color: var(--ink); border-bottom-color: var(--ink); }
+.filters .fchip-n { font-family: var(--font-display); font-stretch: var(--display-wdth); font-size: 14px; color: var(--ink-3); }
+.filters .fchip[aria-pressed='true'] .fchip-n { color: var(--sun-ink); }
 .plist { padding: 0; overflow: hidden; }
 .plist ul { list-style: none; margin: 0; padding: 0; }
 .prow { display: grid; grid-template-columns: 36px minmax(0, 1.6fr) minmax(0, 1fr) 104px 26px; gap: 14px; align-items: center; padding: 11px 16px; text-decoration: none; border-bottom: 1px solid var(--line-2); }

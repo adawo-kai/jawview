@@ -8,7 +8,7 @@ import { icon } from '../platform/icons';
 import { codeStep, requestSms as smsFor, type SmsStep } from '../platform/otp-ui';
 import { DEMO, fmtPhone, normPhone, type RegForm } from '../platform/store';
 import { cities } from '../platform/strings';
-import { L, checkbox, checked, clearDrafts, clearErr, draft, drafts, errBox, errText, field, input, select, showErr, toast } from '../platform/ui';
+import { L, checkbox, checked, clearDrafts, clearErr, draft, drafts, errBox, errText, field, input, langPicker, select, showErr, toast } from '../platform/ui';
 import { go, signIn, store, type OutReason } from './ctx';
 
 const val = (id: string) => ($(id) as HTMLInputElement | null)?.value ?? draft(id);
@@ -25,7 +25,10 @@ export function resetAuth() { login = null; reg = { step: 1 }; clearDrafts('a-co
 
 const shell = (...kids: (Node | null)[]) => h('div', { class: 'auth' },
   h('div', { class: 'auth-brand' },
-    h('a', { class: 'logo', href: '../index.html' }, h('span', { class: 'wordmark', role: 'img', 'aria-label': 'Jawview' }, h('span', { 'aria-hidden': 'true' }, 'Ja', h('b', {}, 'w'), 'iew'))),
+    // язык — до входа: врач, которому удобнее по-киргизски, не должен входить по-русски
+    h('div', { class: 'auth-top' },
+      h('a', { class: 'logo', href: '../index.html' }, h('span', { class: 'wordmark', role: 'img', 'aria-label': 'Jawview' }, h('span', { 'aria-hidden': 'true' }, 'Ja', h('b', {}, 'w'), 'iew'))),
+      langPicker()),
     // те же срезы, что врач видит в просмотрщике; картинка задана в CSS (staff.css), разметка — пустая рамка
     h('div', { class: 'auth-img', 'aria-hidden': 'true' }),
     h('p', {}, t('st.brand'))),

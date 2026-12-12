@@ -252,7 +252,7 @@ function delTpl(a: Actor, i: number) {
 }
 function installCard() {
   const st = installState();
-  return h('div', { class: 'card inst' },
+  return h('div', { class: 'card flat inst' },
     icon('install'),
     h('div', {},
       h('p', {}, t(st === 'done' ? 'st.inst.done' : 'st.inst.text')),
@@ -300,9 +300,9 @@ export function meView(a: Actor) {
           }),
           h('p', { class: 'muted small' }, t('st.me.notifyProto'))))),
       h('aside', { class: 'col-side' },
-        section(t('st.me.lang'), null, h('div', { class: 'card' }, langPicker())),
+        section(t('st.me.lang'), null, h('div', { class: 'card flat' }, langPicker())),
         section(t('st.inst.title'), null, installCard()),
-        section(t('st.me.session'), null, h('div', { class: 'card' },
+        section(t('st.me.session'), null, h('div', { class: 'card flat' },
           h('p', {}, t('st.me.sessionText')),
           h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'logout', onclick: () => ctx.logout() }, icon('logout'), t('st.logout')))))));
 }
@@ -319,6 +319,6 @@ export function moreView(a: Actor) {
       s.doctor ? link('#/visits', 'calendar', t('st.nav.visits')) : null,
       link('#/team', 'team', t('st.nav.team')),
       link('#/clinic', 'clinic', t('st.nav.clinic'), L(c.name))),
-    section(t('st.me.lang'), null, h('div', { class: 'card' }, langPicker())),
+    section(t('st.me.lang'), null, h('div', { class: 'card flat' }, langPicker())),
     h('button', { class: 'btn btn-quiet wide', type: 'button', 'data-k': 'logout-m', onclick: () => ctx.logout() }, icon('logout'), t('st.logout')));
 }
