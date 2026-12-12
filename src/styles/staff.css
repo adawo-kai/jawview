@@ -105,7 +105,8 @@ body.in .top { display: block; position: sticky; top: 0; z-index: 30; background
   .tabs-in a .ic { width: 22px; height: 22px; }
   .tabs-in a[aria-current='page'] { color: var(--ink); }
   .tabs-in a[aria-current='page']::before { content: ''; position: absolute; top: -1px; left: 26%; right: 26%; height: 3px; border-radius: 0 0 3px 3px; background: var(--sun); }
-  .tabs-in .badge { position: absolute; top: 4px; left: calc(50% + 6px); }
+  /* справа от иконки, а не поверх: у «Ещё» иначе закрыта третья точка */
+  .tabs-in .badge { position: absolute; top: 3px; left: calc(50% + 10px); }
   body.in #app { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
   body.in .toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }

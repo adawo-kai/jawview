@@ -310,9 +310,9 @@ const PT: Record<string, Entry> = {
   'chat.title': e("Дарыгер менен кат алышуу", "Переписка с врачом", "Messages with your doctor"),
   'rt.label': e("Дарылоонун жолу", "Путь лечения", "Treatment path"),
   'rt.scan': e("Сүрөт", "Снимок", "Scan"),
-  'rt.ask': e("Кайрылуу", "Обращение", "Request"),
+  'rt.ask': e("Кай\u00ADрылуу", "Обра\u00ADщение", "Request"), // \u00AD — мягкий перенос для узкой колонки
   'rt.marks': e("Кайсы жер ооруйт", "Где болит", "Where it hurts"),
-  'rt.dx': e("Диагноз", "Диагноз", "Diagnosis"),
+  'rt.dx': e("Диагноз", "Диагноз", "Diag\u00ADnosis"),
   'rt.visit': e("Кабыл алуу", "Приём", "Visit"),
   'rt.after': e("Кийин", "После", "After"),
   'rt.afterHint': e("кеңештер", "советы", "advice"),

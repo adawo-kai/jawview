@@ -50,11 +50,15 @@ $('q')?.addEventListener('input', renderClinics);
 // ---------- демо-входы ----------
 const cred = (name: string, sub: string, pairs: [string, string][]) => h('li', { class: 'cred' },
   h('span', { class: 'cred-n' }, h('b', {}, name), sub ? h('small', {}, sub) : null),
-  h('span', { class: 'cred-v' }, pairs.map(([k, v]) => h('span', {}, h('span', { class: 'cred-k' }, k), ' ', h('span', { class: 'mono' }, v)))));
+  h('span', { class: 'cred-v' }, pairs.map(([k, v]) => h('span', {}, h('span', { class: 'cred-k' }, k), ' ', h('span', { class: /\d/.test(v) ? 'mono' : undefined }, v)))));
 
 function renderDemo() {
-  $('ptDemo')?.replaceChildren(...DEMO.patients.slice(0, 2).map((p) =>
-    cred(t(`pl.seed.p${p.id.slice(-1)}`), '', [[t('pl.hub.code'), p.code], [t('pl.hub.phone'), fmtPhone(p.phone)]])));
+  // кабинет — по номеру телефона: Бакыт (два врача и дочь), Мээрим (приглашение на приём), любой новый номер
+  const [bakyt, meerim] = DEMO.patients;
+  $('ptDemo')?.replaceChildren(
+    cred(t('pl.seed.p1'), t('pt.login.demo1'), [[t('pl.hub.phone'), fmtPhone(bakyt.phone)]]),
+    cred(t(`pl.seed.p${meerim.id.slice(-1)}`), t('pt.login.demo2'), [[t('pl.hub.phone'), fmtPhone(meerim.phone)]]),
+    cred(t('pt.login.demoNew'), t('pt.login.demo3'), [[t('pl.hub.phone'), t('pl.hub.any')]]));
   const st: [keyof typeof DEMO.staffPhones, string, string][] = [['aibek', 'pl.seed.dr1', 'pl.role.both'], ['nuriya', 'pl.seed.dr2', 'pl.role.doctor'], ['gulnara', 'pl.seed.adm', 'pl.role.admin']];
   $('stDemo')?.replaceChildren(...st.map(([k, name, role]) => cred(t(name), t(role), [[t('pl.hub.phone'), fmtPhone(DEMO.staffPhones[k])]])));
 }
@@ -70,7 +74,7 @@ $('reset')?.addEventListener('click', () => confirmDialog({
   onOk: () => {
     try {
       // база «сервера» и все входы; вкладки кабинета и приложения увидят это через событие storage
-      for (const k of [DB_KEY, 'jv:proto:v1', STAFF_SESSION_KEY, PATIENT_SESSION_KEY]) localStorage.removeItem(k);
+      for (const k of [DB_KEY, 'jv:proto:v1', 'jv:proto:v2', STAFF_SESSION_KEY, PATIENT_SESSION_KEY]) localStorage.removeItem(k);
       sessionStorage.removeItem(PATIENT_SESSION_KEY);
     } catch { /* без хранилища нечего сбрасывать */ }
     store.reload();

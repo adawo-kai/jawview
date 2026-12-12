@@ -78,7 +78,9 @@ body.in .pt-tabs { display: flex; gap: 2px; margin-left: 12px; }
 .rs-now .rs-dot::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 .rs-next .rs-dot, .rs-skip .rs-dot { width: 18px; height: 18px; margin: 5px 0; background: #fff; border: 2px solid var(--dash); }
 .rs-skip .rs-dot { border-style: dashed; border-color: var(--ink-3); }
+/* длинные слова переносятся по мягкому переносу в строке («Обра-щение»); anywhere — запасной случай, чтобы не вылезать из колонки */
 .rs b { margin-top: 8px; font-weight: 650; font-size: 13.5px; line-height: 1.2; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .rs b { font-size: 12.5px; } }
 .rs-now b { font-weight: 800; }
 .rs-next b, .rs-skip b { color: var(--ink-2); font-weight: 600; }
 .rs small { margin-top: 2px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
