@@ -82,8 +82,8 @@ body.in .pt-tabs { display: flex; gap: 2px; margin-left: 12px; }
 .now-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid rgba(152, 168, 173, .2); color: var(--mist); font-size: 15px; }
 .now-foot .ic { width: 16px; height: 16px; }
 .now-foot a { color: var(--bone); font-weight: 600; }
-/* приглашение: надо ответить — жёлтая кромка */
-.now-offer { box-shadow: inset 0 6px 0 var(--sun); padding-top: 26px; }
+/* приглашение: надо ответить — жёлтая рамка */
+.now-offer { box-shadow: inset 0 0 0 2px var(--sun); }
 /* спокойные состояния — светлые: тёмное оставлено для того, что требует действия */
 .now-wait, .now-calm { background: var(--ink-soft); color: var(--ink); }
 .now-wait .now-t, .now-calm .now-t { color: var(--ink); font-size: clamp(24px, 5vw, 30px); }

@@ -29,7 +29,7 @@
   --film-3: #1a242a;
   --bone: #ece5d8;
   --mist: #98a8ad;
-  --mist-2: #6d7c82;
+  --mist-2: #7a898f; /* мелкий текст на «плёнке»: ≥4.5:1 */
   --lightbox: #f0f3f2;
   --lightbox-2: #e3e8e6;
   --ink: #0d1518;
@@ -58,6 +58,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* без одиноких слов в последней строке абзаца */
+p, li, dd, figcaption { text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; }
 body { margin: 0; font-family: var(--font-text); font-feature-settings: 'tnum' 0; }
 img, svg, canvas { display: block; }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -101,5 +104,6 @@ kbd {
 
 /* Слово-логотип: правая половина «w» — это «v» из view */
 .wordmark { font-family: var(--font-display); font-stretch: 100%; font-weight: 700; letter-spacing: -.012em; line-height: 1; white-space: nowrap; }
-.wordmark b { font-weight: inherit; background: linear-gradient(90deg, currentColor 50%, var(--wm-acc, var(--sun)) 50%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-@media print { .wordmark b { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+.wordmark b { position: relative; font-weight: inherit; }
+.wordmark b::after { content: 'w'; position: absolute; inset: 0; line-height: normal; color: var(--wm-acc, var(--sun)); clip-path: inset(0 0 0 50%); }
+@media print { .wordmark b::after { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

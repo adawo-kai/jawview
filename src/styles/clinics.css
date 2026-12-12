@@ -5,7 +5,7 @@
 /* ---------- Первый экран ---------- */
 .c-hero { background: var(--film); color: var(--bone); padding: calc(64px + clamp(64px, 9vw, 140px)) 0 clamp(72px, 9vw, 130px); }
 .c-hero-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(40px, 6vw, 96px); align-items: end; }
-.c-hero h1 { font-size: clamp(48px, 6vw, 104px); line-height: .92; letter-spacing: -.015em; max-width: 11em; text-wrap: balance; }
+.c-hero h1 { font-size: clamp(44px, 4.6vw, 72px); line-height: .92; letter-spacing: -.015em; max-width: 11em; text-wrap: balance; }
 .c-lead { margin: 30px 0 34px !important; color: var(--mist); font-size: clamp(16px, 1.3vw, 19px); max-width: 50ch; }
 .usb { border: 1px solid var(--rule-d); }
 .usb figcaption { color: var(--bone); }
@@ -34,7 +34,7 @@
   height: 52px; padding: 0 16px; border-radius: var(--radius-s); border: 1px solid var(--rule-l); background: #fff; color: var(--ink);
   font: inherit; font-weight: 500; transition: border-color .15s, box-shadow .15s;
 }
-.c-field input[type='text']::placeholder { color: #7c8b8f; }
+.c-field input[type='text']::placeholder { color: #64737a; }
 .c-field input[type='text']:hover { border-color: #a9b5b2; }
 .c-field input[type='text']:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(242, 183, 5, .5); }
 .c-logo-row { display: flex; align-items: center; gap: 16px; }
@@ -61,7 +61,8 @@
 .pv-btns { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
 .pv-btns span { padding: 8px 14px; border-radius: var(--radius-s); border: 1px solid var(--rule-d); font-weight: 600; }
 .pv-btns span:first-child { background: var(--sun); border-color: var(--sun); color: #161200; }
-.pv-hint { padding: 10px 14px; border-radius: var(--radius-s); background: rgba(242, 183, 5, .1); box-shadow: inset 2px 0 var(--sun); color: #f3dca0; text-align: left; }
+.pv-hint { display: flex; gap: 10px; align-items: baseline; padding-top: 14px; border-top: 1px solid var(--rule-d); color: #f3dca0; text-align: left; }
+.pv-hint::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--sun); flex: none; transform: translateY(-1px); }
 
 /* ---------- Памятка: лист бумаги на светлом столе ---------- */
 .c-leaflet { background: var(--lightbox); color: var(--ink); padding: clamp(88px, 11vw, 150px) 0; border-top: 1px solid var(--rule-l); }

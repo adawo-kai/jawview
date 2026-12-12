@@ -568,7 +568,7 @@ export const STRINGS: Record<string, Entry> = {
   'l.ch.3t': e('Ар бир тиш — өз аты менен', 'Каждый зуб — по имени', 'Every tooth has a name'),
   'l.ch.3p': e(
     'Номурларды билүүнүн кереги жок. Тишти басыңыз — Jawview анын атын жана анда эмне көрүнүп турганын айтат: пломба, коронка, канал.',
-    'Номера знать не нужно. Нажмите на зуб — Jawview скажет, как он называется и что на нём видно: пломба, коронка, канал.',
+    'Номера знать не нужно. Нажмите на зуб, и Jawview скажет, как он называется и что на нём видно: пломба, коронка, канал.',
     'No need to know tooth numbers. Tap a tooth and Jawview tells you its name and what shows on it: a filling, a crown, a root canal.',
   ),
   'l.ch.4t': e('Панорама — бир баракта', 'Панорама — одним листом', 'The panorama on one sheet'),
@@ -581,7 +581,7 @@ export const STRINGS: Record<string, Entry> = {
   'l.priv.pc': e('Сиздин компьютер', 'Ваш компьютер', 'Your computer'),
   'l.priv.net': e('Интернет', 'Интернет', 'Internet'),
   'l.priv.local': e('Сүрөт ушул жерде калат', 'Снимок остаётся здесь', 'The scan stays here'),
-  'l.feat.lead': e('Клиникадагы программадай эле, бирок түшүнүктүү тилде.', 'Всё, что умеет программа в клинике, — но понятным языком.', 'Everything the clinic software does, in plain language.'),
+  'l.feat.lead': e('Клиникадагы программадай эле, бирок түшүнүктүү тилде.', 'Всё, что умеет программа в клинике, только понятным языком.', 'Everything the clinic software does, in plain language.'),
   'l.film.axial': e('Аксиалдык', 'Аксиальный', 'Axial'),
   'l.film.coronal': e('Корональдык', 'Корональный', 'Coronal'),
   'l.film.sagittal': e('Сагиталдык', 'Сагиттальный', 'Sagittal'),

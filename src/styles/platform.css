@@ -15,7 +15,7 @@
   --graphite: #121a1e;
   --bone: #ece5d8;
   --mist: #98a8ad;
-  --mist-2: #6d7c82;
+  --mist-2: #7a898f;
   --ok: #1d6b45;
   --ok-bg: #dcf3e7;
   --warn: #6f5200;
@@ -94,7 +94,8 @@
 .jv input:hover, .jv select:hover, .jv textarea:hover { border-color: var(--ink-3); }
 .jv input:focus-visible, .jv select:focus-visible, .jv textarea:focus-visible { border-color: var(--ink); }
 .jv input:not([type=checkbox]):not([type=radio])[readonly] { background: var(--surface-2); color: var(--ink-2); border-style: dashed; }
-.jv input::placeholder, .jv textarea::placeholder { color: #8a9ca2; }
+/* подсказка в поле — заметно светлее ввода, но читаема (≥4.5:1) */
+.jv input::placeholder, .jv textarea::placeholder { color: #64737a; }
 .row2 { display: grid; gap: 16px; }
 @media (min-width: 560px) { .row2 { grid-template-columns: 1fr 1fr; } }
 .chk { display: grid; grid-template-columns: 22px 1fr; column-gap: 10px; row-gap: 2px; align-items: center; }
@@ -279,10 +280,7 @@
 .msg .card { padding: 14px 16px; }
 
 /* заключение врача */
-.card-dx { border-left: 4px solid var(--line); display: grid; gap: 8px; }
-.card-dx.u-urgent { border-left-color: var(--red); }
-.card-dx.u-soon { border-left-color: var(--sun); }
-.card-dx.u-planned { border-left-color: #2f9e66; }
+.card-dx { display: grid; gap: 8px; }
 .dx-n { font-family: var(--font-display); font-stretch: var(--display-wdth); font-weight: 600; font-size: 19px; line-height: 1.2; }
 .dx-teeth { margin: 0; padding: 0 0 0 18px; font-size: 14px; color: var(--ink-2); }
 .dx-plan { background: var(--surface-2); border-radius: 6px; padding: 10px 12px; display: grid; gap: 4px; }
@@ -290,7 +288,8 @@
 .card-marks { display: grid; gap: 4px; }
 
 /* итоги приёма: что сделали — обычным текстом, что делать дома — выделено, следующий осмотр — строкой */
-.card-after { border-left: 4px solid #2f9e66; display: grid; gap: 10px; }
+.card-after { display: grid; gap: 10px; }
+.card-after .card-k .ic { color: var(--ok); }
 .af-part { display: grid; gap: 2px; }
 .af-part p:last-child { white-space: pre-wrap; }
 .af-k { font-size: 13px; font-weight: 650; color: var(--ink-3); }
@@ -325,7 +324,7 @@
 .ticket.vs-proposed .tk-m { color: #5a4300; }
 .ticket.vs-declined .tk-stub, .ticket.vs-cancelled .tk-stub, .ticket.past .tk-stub { background: #c9d5da; color: var(--ink-2); }
 .ticket.vs-declined .tk-d, .ticket.vs-cancelled .tk-d, .ticket.past .tk-d { color: var(--ink-2); }
-.ticket.vs-declined .tk-m, .ticket.vs-cancelled .tk-m, .ticket.past .tk-m { color: var(--ink-3); }
+.ticket.vs-declined .tk-m, .ticket.vs-cancelled .tk-m, .ticket.past .tk-m { color: var(--ink-2); }
 .ticket.vs-cancelled .tk-when b, .ticket.vs-declined .tk-when b { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-3); }
 .ticket.big { grid-template-columns: 104px 1fr; }
 .ticket.big .tk-d { font-size: 44px; }
@@ -406,7 +405,7 @@
 }
 
 /* ---------- Демо-входы прототипа ---------- */
-.demo { display: grid; gap: 8px; padding: 14px; border: 1.5px dashed var(--line); border-radius: 8px; }
+.demo { display: grid; gap: 8px; padding-top: 16px; border-top: 1px dashed var(--line); }
 .demo-t { font-size: 13px; font-weight: 650; color: var(--ink-3); }
 .demo-pick {
   display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; width: 100%; text-align: left;

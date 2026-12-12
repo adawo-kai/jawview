@@ -207,8 +207,9 @@ a.prow:hover { background: var(--surface-2); }
   .pr-jaw, .pr-d, .prow-h { display: none !important; }
 }
 
-/* сообщения: список слева, переписка справа, на телефоне — по очереди */
-.inbox { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 60px - 72px); min-height: 420px; }
+/* сообщения: одно окно — список слева, переписка справа через черту (не две карточки, иначе сообщения
+   становятся карточками в карточке); на телефоне — по очереди */
+.inbox { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 60px - 72px); min-height: 420px; }
 @media (min-width: 900px) { .inbox { grid-template-columns: 310px minmax(0, 1fr); } }
 @media (max-width: 899px) {
   .inbox { height: calc(100dvh - 56px - 42px - 64px - env(safe-area-inset-bottom)); }
@@ -216,14 +217,14 @@ a.prow:hover { background: var(--surface-2); }
   body.conv-open #app { padding: 10px 10px 10px; }
   .inbox.has-conv .ib-list, .inbox:not(.has-conv) .conv { display: none; }
 }
-.ib-list { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ib-list { display: flex; flex-direction: column; min-height: 0; background: var(--surface); overflow: hidden; }
 .ib-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 14px 10px 16px; border-bottom: 1px solid var(--line-2); }
 .ib-h h1 { font-size: 25px; overflow-wrap: normal; }
 .ib-ul { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1; }
 .ib-list > .empty { margin: 12px; }
 .ib-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 6px; text-decoration: none; }
 .ib-item:hover { background: var(--surface-2); }
-.ib-item.on { background: var(--lightbox); box-shadow: inset 3px 0 0 var(--sun); border-radius: 0 6px 6px 0; }
+.ib-item.on { background: var(--lightbox); box-shadow: inset 0 0 0 1px var(--line); }
 .ib-main { display: grid; min-width: 0; }
 .ib-top { display: flex; justify-content: space-between; gap: 8px; }
 .ib-top b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -231,7 +232,7 @@ a.prow:hover { background: var(--surface-2); }
 .ib-top time { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .ib-pv { font-size: 13.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ib-item.unread .ib-pv { color: var(--ink); }
-.conv { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.conv { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); overflow: hidden; }
 .conv-empty { display: grid; place-items: center; padding: 24px; }
 .conv-empty .empty { border: 0; }
 .conv-empty .lock-note { max-width: 46ch; }
@@ -263,7 +264,7 @@ a.prow:hover { background: var(--surface-2); }
 .composer { display: grid; gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line-2); background: var(--surface); max-height: 62%; overflow-y: auto; }
 /* четыре вида ответа — во всю ширину поровну; в узкой переписке без значков, чтобы влезли подписи */
 .composer { container-type: inline-size; }
-.composer .seg { justify-self: stretch; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.composer .seg { justify-self: stretch; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); }
 .composer .seg button { justify-content: center; padding: 0 6px; min-width: 0; }
 .composer .seg button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 560px) { .composer .seg .ic { display: none; } }
