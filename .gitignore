@@ -10,3 +10,9 @@ samples-src/
 .vercel
 
 .env*
+
+# Claude Code: локальные настройки и скилл Impeccable с его движком (29 МБ, ставится командой impeccable install --project)
+.claude/
+# Impeccable: согласие на хук и кэш детектора — личное; общий .impeccable/config.json — в репозитории
+.impeccable/config.local.json
+.impeccable/hook.cache.json
