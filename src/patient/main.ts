@@ -1,7 +1,8 @@
-// Кабинет пациента (account.html) — приложение для телефона. Сайт Jawview — для пациентов,
-// приложение — для клиник. Вход по коду с карточки, которую клиника кладёт к флешке, телефону и
-// коду из SMS. Разделы: «Моё лечение» (лента и переписка), «Приёмы», «Документы», «Профиль»;
-// в шапке — чей кабинет открыт (семья). Все данные — у «сервера» (store.ts) от имени пациента.
+// Кабинет пациента (account.html) — приложение для телефона, вид «Маршрут». Вход — по номеру
+// телефона и коду из SMS: кабинет принадлежит номеру. В кабинете — все лечения человека (разные
+// клиники и врачи) и карточки детей; клинику добавляют ссылкой-приглашением, кодом с карточки
+// или поиском с заявкой. Вкладки: «Лечение» (маршрут и главное на сейчас), «Приёмы», «Врач»
+// (переписка), «Документы»; профиль и чей кабинет — в шапке. Данные — у «сервера» (store.ts).
 import '@fontsource-variable/golos-text';
 import '../styles/base.css';
 import '../styles/platform.css';
@@ -11,14 +12,16 @@ import { PATIENT_SESSION_KEY } from '../platform/auth';
 import { codeStep, requestSms, type SmsStep } from '../platform/otp-ui';
 import { $, h } from '../platform/dom';
 import { icon, type IconName } from '../platform/icons';
-import { DB_KEY, DEMO, fmtPhone, normPhone, type Actor } from '../platform/store';
+import { DB_KEY, fmtPhone, normPhone } from '../platform/store';
 import { registerPlatformStrings } from '../platform/strings';
-import { L, avatar, checkbox, checked, clearAllErrs, clearDrafts, clearErr, drafts, errBox, field, firstName, input, showErr, swap } from '../platform/ui';
+import { L, avatar, checkbox, checked, clearAllErrs, clearDrafts, clearErr, drafts, errBox, field, firstName, input, showErr, swap, toast } from '../platform/ui';
 import { registerPatientStrings } from './strings';
-import { actor, alive, cards, ctx, focusSoon, forget, go, reloadSession, session, setSession, store, val } from './ctx';
+import { actor, alive, cards, ctx, focusSoon, forget, go, people, personOf, reloadSession, session, setSession, settle, store, val } from './ctx';
+import { addView, prefillCode } from './add';
 import { docsView } from './docs';
 import { whoDialog } from './family';
 import { feedView, leaveFeed } from './feed';
+import { emptyHome, homeView } from './home';
 import { profileView } from './profile';
 import { visitsView } from './visits';
 
@@ -32,6 +35,7 @@ function logout(note = '') {
   setSession(null);
   forget();
   pending = null;
+  joinCode = '';
   loginNote = note;
   go('#/login');
 }
@@ -39,41 +43,48 @@ ctx.logout = logout;
 ctx.render = (fresh) => render(fresh);
 
 // ---------- Маршруты ----------
-type Route = 'login' | 'home' | 'chat' | 'visits' | 'docs' | 'profile';
-const ROUTES: Route[] = ['login', 'chat', 'visits', 'docs', 'profile'];
-function route(): Route {
-  const r = location.hash.replace(/^#\/?/, '').split('/')[0] as Route;
-  return ROUTES.includes(r) ? r : 'home';
+type Route = 'login' | 'home' | 'chat' | 'visits' | 'docs' | 'profile' | 'add' | 'join';
+const ROUTES: Route[] = ['login', 'chat', 'visits', 'docs', 'profile', 'add', 'join'];
+function route(): { r: Route; sub: string; arg: string } {
+  const [r, sub = '', arg = ''] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
+  return ROUTES.includes(r as Route) ? { r: r as Route, sub, arg } : { r: 'home', sub: '', arg: '' };
 }
 
 // ---------- Вход ----------
 let loginNote = '';
+/** Ссылка-приглашение от клиники (account.html#/join/КОД): после входа карточка добавится сама */
+let joinCode = '';
 /**
- * Код с карточки и телефон подошли — остаётся код из SMS. Карточку и номер знает и клиника,
- * а SMS приходит только на телефон пациента: без него сотрудник не войдёт в чужой кабинет.
- * cv — версия кода на момент первого шага: перевыпуск кода тем временем не даст войти.
+ * Номер подошёл — остаётся код из SMS. Кабинет принадлежит номеру: SMS приходит только на
+ * телефон человека, без него ни сотрудник клиники, ни нашедший карточку не войдёт.
  */
-let pending: (SmsStep & { pid: string; keep: boolean; cv: number; code: string }) | null = null;
+let pending: (SmsStep & { keep: boolean }) | null = null;
+function enter(pd: NonNullable<typeof pending>) {
+  pending = null;
+  const now = Date.now();
+  let pid = people()[0]?.items[0]?.pid ?? '';
+  let note = '';
+  if (joinCode) {
+    const r = store.linkCode(pd.phone, joinCode);
+    if (r.ok) pid = r.patientId;
+    else if (r.reason === 'already') pid = r.patientId;
+    else note = r.reason === 'locked' ? t('pt.err.locked', { s: r.wait ?? 60 }) : r.reason === 'full' ? t('pt.add.errFull') : t('pt.join.bad');
+    joinCode = '';
+  }
+  if (!pid) pid = store.people(pd.phone)[0]?.items[0]?.pid ?? '';
+  const cv = pid ? store.cardVersion(pd.phone, pid) ?? 0 : 0;
+  setSession({ phone: pd.phone, pid: cv ? pid : '', at: now, seen: now, keep: pd.keep, cv });
+  if (pid && cv) store.join({ t: 'patient', id: pid });
+  clearDrafts('l-phone', 'l-keep');
+  loginNote = '';
+  go('#/');
+  if (note) toast(note, { kind: 'err' });
+}
 function codeView(pd: NonNullable<typeof pending>) {
   return h('div', { class: 'pt-page pt-login pt-code' },
     h('div', { class: 'login-main' }, ...codeStep({
-      s: pd, id: 'l-otp', title: t('pt.login.codeTitle'), back: t('pl.back'),
-      onOk: () => {
-        pending = null;
-        const a: Actor = { t: 'patient', id: pd.pid };
-        const now = Date.now();
-        // вход по коду — это ещё и «добавить карточку в кабинет» этого телефона
-        const l = store.linkCode(pd.phone, pd.code);
-        if (!l.ok && l.reason !== 'already') { showErr('l-err', l.reason === 'full' ? t('pt.fam.errFull') : t('pt.err.wrong')); go('#/login'); return; }
-        const cv = store.cardVersion(pd.phone, pd.pid);
-        if (cv !== pd.cv) { showErr('l-err', t('pt.err.wrong')); go('#/login'); return; }
-        setSession({ phone: pd.phone, pid: pd.pid, at: now, seen: now, keep: pd.keep, cv });
-        if (!alive()) { setSession(null); showErr('l-err', t('pt.err.wrong')); go('#/login'); return; }
-        store.join(a);
-        clearDrafts('l-code', 'l-phone', 'l-keep');
-        loginNote = '';
-        go('#/');
-      },
+      s: pd, id: 'l-otp', title: t('pt.login.codeTitle'), back: t('pt.login.change'),
+      onOk: () => enter(pd),
       onRestart: (msg) => { pending = null; if (msg) showErr('l-err', msg); go('#/login'); focusSoon('l-submit'); },
       resend: () => {
         const o = requestSms(store, pd.phone, 'l-otp-err');
@@ -86,123 +97,125 @@ function loginView() {
   const submit = (e: Event) => {
     e.preventDefault();
     clearErr('l-err');
-    const r = store.patientLogin(val('l-code'), val('l-phone'));
-    if (!r.ok) {
-      showErr('l-err', r.reason === 'format' ? t('pt.err.format') : r.reason === 'locked' ? t('pt.err.locked', { s: r.wait ?? 60 }) : t('pt.err.wrong'));
-      return;
-    }
     const phone = normPhone(val('l-phone'));
-    const cv = store.patientCodeAt(r.patientId);
-    if (!phone || cv === undefined) { showErr('l-err', t('pt.err.wrong')); return; }
+    if (!phone) { showErr('l-err', t('pl.err.phone')); return; }
     const o = requestSms(store, phone, 'l-err');
     if (!o) return;
-    pending = { phone, otp: o, sentAt: Date.now(), pid: r.patientId, keep: checked('l-keep'), cv, code: val('l-code') };
+    pending = { phone, otp: o, sentAt: Date.now(), keep: checked('l-keep') };
     clearDrafts('l-otp');
     go('#/login');
     focusSoon('l-otp');
   };
-  const fill = (code: string, phone: string) => {
-    drafts.set('l-code', code); drafts.set('l-phone', fmtPhone(phone));
-    clearErr('l-err');
-    render();
-    focusSoon('l-submit');
-  };
-  const demo = (i: 0 | 1, label: string) => h('button', { type: 'button', class: 'demo-pick', 'data-k': `demo-${i}`, onclick: () => fill(DEMO.patients[i].code, DEMO.patients[i].phone) },
-    h('b', {}, L(i === 0 ? 'Бакыт Иванов' : 'Мээрим Асанова')), h('span', {}, label));
+  const fill = (phone: string) => { drafts.set('l-phone', fmtPhone(phone)); clearErr('l-err'); render(); focusSoon('l-submit'); };
+  const demo = (k: string, phone: string, name: string, label: string) => h('button', { type: 'button', class: 'demo-pick', 'data-k': `demo-${k}`, onclick: () => fill(phone) },
+    h('b', {}, name), h('span', {}, label));
   return h('div', { class: 'pt-page pt-login' },
     h('div', { class: 'login-main' },
       h('h1', { tabindex: -1 }, t('pt.login.title')),
       h('p', { class: 'lead' }, t('pt.login.lead')),
+      joinCode ? h('p', { class: 'note join' }, icon('key'), t('pt.join.note', { code: joinCode })) : null,
       loginNote ? h('p', { class: 'note', role: 'status' }, icon('lock'), loginNote) : null,
       h('form', { class: 'form', onsubmit: submit, novalidate: true },
-        field(t('pt.login.code'), input('l-code', { required: true, maxlength: 20, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, placeholder: 'JV-XXXX-XXXX', class: 'code-in' })),
         field(t('pt.login.phone'), input('l-phone', { required: true, type: 'tel', inputmode: 'tel', maxlength: 20, autocomplete: 'tel', placeholder: '0700 123 456' }), t('pt.login.phoneH')),
         checkbox('l-keep', t('pt.login.keep'), false, t('pt.login.keepH')),
         errBox('l-err'),
         h('button', { class: 'btn btn-primary btn-lg', id: 'l-submit', type: 'submit' }, t('pt.login.submit'))),
       h('div', { class: 'demo' },
         h('p', { class: 'demo-t' }, t('pt.login.demo')),
-        demo(0, t('pt.login.demo1')), demo(1, t('pt.login.demo2')))),
+        demo('bakyt', '+996700000001', L('Бакыт Иванов'), t('pt.login.demo1')),
+        demo('meerim', '+996700000004', L('Мээрим Асанова'), t('pt.login.demo2')),
+        demo('new', '+996555000111', t('pt.login.demoNew'), t('pt.login.demo3')))),
     h('aside', { class: 'login-side' },
-      // где взять код: та самая карточка из клиники
-      h('div', { class: 'flash-mini', 'aria-hidden': 'true' },
-        h('p', { class: 'fm-c' }, t('pt.card.clinic')),
-        h('p', { class: 'fm-k' }, t('pt.card.code')),
-        h('p', { class: 'fm-code' }, 'JV-7K3M-Q9XA'),
-        h('p', { class: 'fm-u' }, t('pt.card.url'))),
       h('h2', {}, t('pt.where.title')),
-      h('p', {}, t('pt.where.text')),
-      h('p', { class: 'muted' }, t('pt.where.lost'))));
+      h('ul', { class: 'hows' },
+        h('li', {}, icon('chat'), h('span', {}, h('b', {}, t('pt.where.linkT')), t('pt.where.link'))),
+        h('li', {}, icon('key'), h('span', {}, h('b', {}, t('pt.where.codeT')), t('pt.where.code'))),
+        h('li', {}, icon('search'), h('span', {}, h('b', {}, t('pt.where.findT')), t('pt.where.find')))),
+      h('p', { class: 'muted' }, t('pt.where.one'))));
 }
 
 // ---------- Отрисовка ----------
-type Tab = Exclude<Route, 'login' | 'chat'>;
-const NAV: [Tab, string, IconName][] = [['home', 'pt.nav.home', 'tooth'], ['visits', 'pt.nav.visits', 'calendar'], ['docs', 'pt.nav.docs', 'doc'], ['profile', 'pt.nav.profile', 'user']];
-function chrome(a: Actor | null, r: Route) {
+type Tab = 'home' | 'visits' | 'chat' | 'docs';
+const NAV: [Tab, string, IconName][] = [['home', 'pt.nav.home', 'tooth'], ['visits', 'pt.nav.visits', 'calendar'], ['chat', 'pt.nav.chat', 'chat'], ['docs', 'pt.nav.docs', 'doc']];
+function chrome(r: Route) {
   const tabs = $('tabs'), bar = $('bar'), who = $('who');
+  const s = session();
+  const a = actor();
   document.body.classList.toggle('in', !!a);
-  if (!a) { tabs?.replaceChildren(); bar?.replaceChildren(); who?.replaceChildren(); document.title = t('pt.docTitle'); return; }
-  const { p } = store.patientMe(a);
-  const n = store.unread(a, a.id);
-  const offers = store.appointments(a).filter((x) => x.status === 'proposed' && x.at > Date.now()).length;
-  const fam = cards();
-  const others = fam.filter((m) => !m.current).reduce((s, m) => s + m.unread, 0);
-  const cur: Tab = r === 'chat' ? 'home' : (r as Tab);
-  const badge = (k: number) => (k ? h('span', { class: 'badge' }, h('span', { 'aria-hidden': 'true' }, String(k)), h('span', { class: 'sr' }, t('pl.newN', { n: k }))) : null);
-  const items = () => NAV.map(([id, key, ic]) => h('a', { href: id === 'home' ? '#/' : `#/${id}`, 'aria-current': cur === id ? 'page' : undefined },
-    icon(ic), h('span', {}, t(key)), id === 'home' ? badge(n) : id === 'visits' ? badge(offers) : null));
-  tabs?.setAttribute('aria-label', t('pt.nav.label'));
-  bar?.setAttribute('aria-label', t('pt.nav.label'));
-  tabs?.replaceChildren(...items());
-  bar?.replaceChildren(...items());
-  // чей кабинет открыт: у кого семья — переключатель, у остальных — «добавить ребёнка» там же
+  document.body.classList.toggle('acc', !!s);
+  if (!s) { tabs?.replaceChildren(); bar?.replaceChildren(); who?.replaceChildren(); document.title = t('pt.docTitle'); return; }
+  const cur: Tab | null = r === 'home' || r === 'visits' || r === 'chat' || r === 'docs' ? r : null;
+  let n = 0, others = 0, label = t('pt.fam.whoEmpty'), name = '';
+  if (a) {
+    const { p } = store.patientMe(a);
+    n = store.unread(a, a.id);
+    const offers = store.appointments(a).filter((x) => x.status === 'proposed' && x.at > Date.now()).length;
+    others = cards().filter((m) => !m.current).reduce((sum, m) => sum + m.unread, 0);
+    name = p.name;
+    label = firstName(p.name);
+    const badge = (k: number) => (k ? h('span', { class: 'badge' }, h('span', { 'aria-hidden': 'true' }, String(k)), h('span', { class: 'sr' }, t('pl.newN', { n: k }))) : null);
+    const items = () => NAV.map(([id, key, ic]) => h('a', { href: id === 'home' ? '#/' : `#/${id}`, 'aria-current': cur === id ? 'page' : undefined },
+      h('span', { class: 'ti' }, icon(ic), id === 'chat' ? badge(n) : id === 'visits' ? badge(offers) : null), h('span', { class: 'tl' }, t(key))));
+    tabs?.setAttribute('aria-label', t('pt.nav.label'));
+    bar?.setAttribute('aria-label', t('pt.nav.label'));
+    tabs?.replaceChildren(...items());
+    bar?.replaceChildren(...items());
+  } else { tabs?.replaceChildren(); bar?.replaceChildren(); }
+  // чей кабинет открыт: люди кабинета, добавить клинику, профиль, выход
   who?.replaceChildren(h('button', {
     type: 'button', class: 'who', 'data-k': 'who', 'aria-haspopup': 'dialog',
-    'aria-label': t('pt.fam.whoLabel', { n: L(p.name) }), onclick: () => whoDialog(a),
-  }, avatar(p.name, 'sm'), h('span', { class: 'who-n' }, firstName(p.name)), others ? h('span', { class: 'who-dot', 'aria-hidden': 'true' }) : null, icon('down')));
-  const key = r === 'chat' ? 'home' : r;
+    'aria-label': t('pt.fam.whoLabel', { n: name ? L(name) : label }), onclick: () => whoDialog(),
+  }, name ? avatar(name, 'sm') : h('span', { class: 'ava ava-ph', 'aria-hidden': 'true' }, icon('user')), h('span', { class: 'who-n' }, label),
+  others ? h('span', { class: 'who-dot', 'aria-hidden': 'true' }) : null, icon('down')));
+  const key = r === 'add' || r === 'join' ? 'add' : r === 'login' ? 'home' : r;
   document.title = `${n ? `(${n}) ` : ''}${t(`pt.title.${key}`)} — Jawview`;
 }
 
 function render(fresh = false) {
   if (session() && !alive()) { setSession(null); forget(); pending = null; loginNote = t('pt.ended'); }
-  let r = route();
-  const a = actor();
-  if (!a) {
+  // открытое лечение выпало из кабинета (новый код, другой номер) — к другому лечению
+  const gone = settle();
+  let { r, sub, arg } = route();
+  if (!session()) {
+    if (r === 'join' && sub) joinCode = sub.toUpperCase().slice(0, 20);
     if (r !== 'login') { history.replaceState(null, '', '#/login'); r = 'login'; }
     swap(app, loginView(), { fresh });
-    chrome(null, r);
+    chrome(r);
     if (fresh) app.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
     return;
   }
   if (r === 'login') { history.replaceState(null, '', '#/'); r = 'home'; }
-  if (r !== 'home' && r !== 'chat') leaveFeed();
+  if (r === 'join') { prefillCode(sub.toUpperCase().slice(0, 20)); history.replaceState(null, '', '#/add/code'); r = 'add'; sub = 'code'; arg = ''; }
+  const a = actor();
+  if (!a && r !== 'add' && r !== 'home') { history.replaceState(null, '', '#/'); r = 'home'; }
+  if (r !== 'chat') leaveFeed();
   let view: HTMLElement;
   try {
-    const family = new Set(cards().map((m) => m.name)).size;
-    view = r === 'visits' ? visitsView(a) : r === 'docs' ? docsView(a) : r === 'profile' ? profileView(a) : feedView(a, { chat: r === 'chat', family });
+    view = r === 'add' ? addView(sub, arg) : !a ? emptyHome() : r === 'visits' ? visitsView(a) : r === 'docs' ? docsView(a) : r === 'profile' ? profileView(a)
+      : r === 'chat' ? feedView(a) : homeView(a);
   } catch {
     // пациента больше нет (база сброшена) — вход недействителен
     logout(t('pt.ended'));
     return;
   }
   swap(app, view, { fresh });
-  if (r === 'home' || r === 'chat') {
+  if (a && r === 'chat') {
     if (document.visibilityState === 'visible') store.markRead(a, a.id);
-    if (fresh && r === 'chat') { const nm = $('newMsgs'); if (nm) nm.scrollIntoView({ block: 'center' }); else scrollTo(0, document.documentElement.scrollHeight); }
+    if (fresh) { const nm = $('newMsgs'); if (nm) nm.scrollIntoView({ block: 'center' }); else scrollTo(0, document.documentElement.scrollHeight); }
   }
-  chrome(a, r);
+  chrome(r);
   if (fresh) app.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  if (gone) toast(t('pt.cardGone'), { kind: 'info' });
 }
 
 addEventListener('hashchange', () => { clearAllErrs(); render(true); });
 // другое окно (клиника, просмотрщик, другая вкладка кабинета) что-то изменило
 addEventListener('storage', (e) => {
   if (e.key === DB_KEY || e.key === null) { store.reload(); render(); }
-  else if (e.key === PATIENT_SESSION_KEY) { const was = session()?.pid; reloadSession(); if (!session() || session()?.pid !== was) forget(); render(true); }
-  else if (e.key?.startsWith('tish:notes:') && route() === 'home') render();
+  else if (e.key === PATIENT_SESSION_KEY) { const was = session(); reloadSession(); const now = session(); if (!now || now.pid !== was?.pid || now.phone !== was?.phone) forget(); render(true); }
+  else if (e.key?.startsWith('tish:notes:') && route().r === 'home') render();
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (route() === 'home' || route() === 'chat')) render(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (route().r === 'home' || route().r === 'chat')) render(); });
 // действия человека продлевают сеанс во вкладке (не чаще раза в 15 секунд); истечение — раз в 10 секунд
 function touch() {
   const s = session();
@@ -213,6 +226,6 @@ function touch() {
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) addEventListener(ev, touch, { passive: true, capture: true });
 setInterval(() => { if (session() && !alive()) render(true); }, 10_000);
 // вернулись из просмотрщика с новыми отметками
-addEventListener('focus', () => { if (route() === 'home') render(); });
+addEventListener('focus', () => { if (route().r === 'home') render(); });
 onLang(() => render());
 render(true);

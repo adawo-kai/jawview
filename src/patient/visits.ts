@@ -7,7 +7,7 @@ import { visitStatus } from '../platform/labels';
 import { REMINDERS, fmtPhone, localDate, type Actor, type Msg } from '../platform/store';
 import { afterCard, type AfterMsg, type VisitMsg } from '../platform/thread';
 import { L, empty, errText, radios, toast } from '../platform/ui';
-import { ctx, doctorLine, section, store, toCalendar } from './ctx';
+import { ctx, doctorLine, personOf, section, store, toCalendar } from './ctx';
 import { ticket } from './feed';
 
 const isVisit = (m: Msg): m is VisitMsg => m.kind === 'visit';
@@ -35,17 +35,21 @@ export function visitsView(a: Actor) {
   const { p, c, d } = store.patientMe(a);
   const now = Date.now();
   const th = store.thread(a, p.id);
-  const upcoming = th.filter(isVisit).filter((m) => (m.status === 'proposed' || m.status === 'confirmed') && Date.parse(m.when) > now)
-    .sort((x, y) => Date.parse(x.when) - Date.parse(y.when));
+  // ближайшие — у всех врачей этого человека: у кого два лечения, тот видит все свои приёмы сразу
+  const mine = personOf(p.id)?.items.map((x) => x.pid) ?? [p.id];
+  const upcoming = mine.flatMap((pid) => {
+    const ca: Actor = { t: 'patient', id: pid };
+    return store.thread(ca, pid).filter(isVisit).filter((m) => (m.status === 'proposed' || m.status === 'confirmed') && Date.parse(m.when) > now).map((m) => ({ m, ca }));
+  }).sort((x, y) => Date.parse(x.m.when) - Date.parse(y.m.when));
   const lastAfter = th.filter(isAfter).at(-1);
   const nextCheck = lastAfter?.next && lastAfter.next >= localDate(now) ? lastAfter.next : undefined;
   const rows = history(th, now);
   const who = doctorLine(d);
 
   return h('div', { class: 'pt-page pt-visits' },
-    h('header', { class: 'pt-hero' }, h('h1', { tabindex: -1 }, t('pt.visits.title')), h('p', { class: 'pt-sub' }, L(c.name))),
+    h('header', { class: 'pt-hero' }, h('h1', { tabindex: -1 }, t('pt.visits.title')), h('p', { class: 'pt-sub' }, mine.length > 1 ? t('pt.visits.all', { n: mine.length }) : L(c.name))),
     section(t('pt.visits.next'),
-      upcoming.length ? h('div', { class: 'tickets' }, upcoming.map((m) => ticket(a, m, now, true)))
+      upcoming.length ? h('div', { class: 'tickets' }, upcoming.map(({ m, ca }) => ticket(ca, m, now, true)))
         : empty(t('pt.visits.none'), t('pt.visits.noneText'), h('a', { class: 'btn btn-quiet', href: '#/chat' }, icon('chat'), t('pt.doc.write')))),
     section(t('pt.visits.remind'),
       h('div', { class: 'card flat' },

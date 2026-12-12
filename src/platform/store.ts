@@ -154,7 +154,8 @@ export type StationState = 'done' | 'now' | 'next' | 'skip';
  * врача (пациент ждёт ответа, нужен диагноз или приём) или ничей (ждём дня приёма, лечение позади).
  */
 export interface Progress {
-  st: { key: StationKey; state: StationState }[];
+  /** at — когда остановка пройдена (или день приёма) — для подписи под точкой */
+  st: { key: StationKey; state: StationState; at?: number }[];
   noScan: boolean; turn: 'patient' | 'doctor' | 'none';
   visit?: { id: string; when: string; status: VisitStatus };
   waitSince?: number;
@@ -376,7 +377,7 @@ export const browserBackend = (s: Storage): Backend => ({ get: (k) => s.getItem(
 
 export type LoginResult = { ok: true; patientId: string } | { ok: false; reason: 'format' | 'wrong' | 'locked'; wait?: number };
 /** Добавить карточку в кабинет: как вход по карточке, плюс «уже в кабинете» и «кабинет полный» */
-export type LinkResult = LoginResult | { ok: false; reason: 'already' | 'full' };
+export type LinkResult = LoginResult | { ok: false; reason: 'full' } | { ok: false; reason: 'already'; patientId: string };
 /** Клиника в поиске: только то, что она и так показывает пациентам */
 export interface PublicClinic {
   id: string; name: string; city: string; address: string; phone: string; hours: string;
@@ -512,7 +513,23 @@ export class Store {
     if (done.after) done.visit = !open;
     const nowAt = open ? 3 : STATIONS.findIndex((k) => !done[k]);
     const last = Math.max(nowAt, ...STATIONS.map((k, i) => (done[k] ? i : -1)));
-    const st = STATIONS.map((key, i) => ({ key, state: (i === nowAt ? 'now' : done[key] ? 'done' : i < last ? 'skip' : 'next') as StationState }));
+    const scanAt = p.scanDate ? Date.parse(`${p.scanDate}T00:00`) : th[0]?.at;
+    const pastVisit = visits.filter((m) => m.status === 'confirmed' && Date.parse(m.when) <= now).at(-1);
+    const at: Partial<Record<StationKey, number>> = {
+      scan: scanAt, marks: th.find((m) => m.from === 'patient')?.at, dx: th.filter((m) => m.kind === 'diagnosis').at(-1)?.at,
+      visit: open ? Date.parse(open.when) : pastVisit ? Date.parse(pastVisit.when) : undefined, after: th.filter((m) => m.kind === 'aftercare').at(-1)?.at,
+    };
+    const st = STATIONS.map((key, i) => {
+      const state = (i === nowAt ? 'now' : done[key] ? 'done' : i < last ? 'skip' : 'next') as StationState;
+      const when = state === 'done' || (key === 'visit' && open) ? at[key] : undefined;
+      return { key, state, ...(when !== undefined && !Number.isNaN(when) ? { at: when } : {}) };
+    });
+    // даты идут по порядку: если пациент впервые написал уже после диагноза (так бывает у направленных),
+    // дату у раннего шага не показываем, чтобы маршрут не читался «9 дек. → 11 дек. → 9 дек.»
+    for (let i = st.length - 2; i >= 0; i--) {
+      const later = Math.min(...st.slice(i + 1).flatMap((x) => (x.at !== undefined ? [x.at] : [])));
+      if (st[i].at !== undefined && st[i].at! > later) delete st[i].at;
+    }
     const { stage, waitSince } = this.stageOf(p);
     const turn: Progress['turn'] = stage === 'waiting' ? 'doctor' : open?.status === 'proposed' ? 'patient'
       : !done.marks && !done.dx && !open ? 'patient' : open || done.after ? 'none' : 'doctor';
@@ -651,7 +668,7 @@ export class Store {
     const r = this.patientLogin(codeIn, phone);
     if (!r.ok) return r;
     const p = this.patientById(r.patientId)!;
-    if (this.cardsOf(phone).some((x) => x.id === p.id)) return { ok: false, reason: 'already' };
+    if (this.cardsOf(phone).some((x) => x.id === p.id)) return { ok: false, reason: 'already', patientId: p.id };
     if (this.addToCabinet(phone, p) === 'full') return { ok: false, reason: 'full' };
     this.save();
     return { ok: true, patientId: p.id };

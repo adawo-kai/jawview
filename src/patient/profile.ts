@@ -21,7 +21,7 @@ export function profileView(a: Actor) {
       row(t('pt.profile.code'), h('span', { class: 'mono' }, maskedCode(p.code))),
       row(t('pt.profile.scan'), day(p.scanDate)),
       row(t('pt.profile.since'), p.joinedAt ? day(localDate(p.joinedAt)) : '—'))),
-    section(t('pt.fam.title'), familySection(a)),
+    section(t('pt.fam.title'), familySection()),
     section(t('pt.profile.care'), h('div', { class: 'card flat care' },
       d ? h('div', { class: 'care-r' }, avatar(d.name, 'lg'), h('div', {}, h('p', { class: 'care-k' }, t('pt.doc.title')), h('p', { class: 'care-n' }, doctorLine(d)))) : null,
       h('div', { class: 'care-r' }, h('span', { class: 'care-ic' }, icon('clinic')), h('div', {},

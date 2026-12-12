@@ -117,6 +117,8 @@ export const cap = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 export const fullDate = (at: number) => cap(fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(at)));
 /** «дек.» — месяц на корешке билета */
 export const monthShort = (at: number) => fmt({ month: 'short' }).format(new Date(at));
+/** «6 дек.» — подпись под остановкой маршрута */
+export const dayMonth = (at: number) => fmt({ day: 'numeric', month: 'short' }).format(new Date(at));
 /** «пт» — день недели для быстрых кнопок времени */
 export const weekdayShort = (at: number) => fmt({ weekday: 'short' }).format(new Date(at));
 /** «пт, 13 дек.» — коротко, для билета приёма */

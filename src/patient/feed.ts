@@ -1,7 +1,6 @@
-// «Моё лечение» — главный экран кабинета. Сверху — одно главное дело на сейчас (приём, ответ
-// врача, отметить зуб). Ниже — лента по порядку: снимок → что беспокоит → ответ врача → диагноз →
-// приём → после приёма. Переписка — в той же ленте, поле для сообщения — внизу под пальцем.
-// Впереди ленты — шаги, которых ещё не было: человек видит, что будет дальше.
+// «Врач» — переписка с врачом этого лечения: лента по дням (снимок → что беспокоит → ответ врача →
+// диагноз → приём → после приёма), отметки на зубах и поле сообщения внизу под пальцем. Главное на
+// сейчас и маршрут — на экране «Лечение» (home.ts).
 import { t } from '../shared/i18n';
 import { $, day, dayLabel, daysFrom, h, monthShort, parseLocal, timeOf, when } from '../platform/dom';
 import { icon } from '../platform/icons';
@@ -72,63 +71,6 @@ export function ticket(a: Actor, m: VisitMsg, now: number, big = false) {
   return visitCard(m, { me: 'patient', now, actions: visitActions(a), big, who: doctorLine(d) || undefined, place: place(c) || undefined });
 }
 
-// ---------- главное на сейчас ----------
-/** «через 2 дня», «завтра», «сегодня» — для приёма */
-const inDays = (at: number, now: number) => { const n = daysFrom(at, now); return n <= 0 ? t('pt.now.today') : n === 1 ? t('pt.now.tomorrow') : t('pt.now.inDays', { n }); };
-
-function nowPanel(a: Actor, o: { p: Patient; c: Clinic; d?: DoctorCard; th: Msg[]; unread: number; now: number; hasMarks: boolean; nextCheck?: string }) {
-  const { p, c, d, th, unread, now } = o;
-  const visits = th.filter(isVisit).filter((m) => openVisit(m, now)).sort((x, y) => Date.parse(x.when) - Date.parse(y.when));
-  const offer = visits.find((m) => m.status === 'proposed');
-  const booked = visits.find((m) => m.status === 'confirmed');
-  const panel = (cls: string, kicker: string, title: string, ...kids: (Node | null)[]) =>
-    h('section', { class: `now ${cls}`, 'aria-label': t('pt.now.label') }, h('p', { class: 'now-k' }, kicker), h('h2', { class: 'now-t' }, title), ...kids);
-  const whenBlock = (m: VisitMsg) => {
-    const at = Date.parse(m.when);
-    return h('p', { class: 'now-when' }, h('span', { class: 'now-day' }, dayLabel(at, now)), h('b', { class: 'now-time' }, timeOf(at)));
-  };
-  const btn = (label: string, cls: string, k: string, f: () => void, ic?: Parameters<typeof icon>[0]) =>
-    h('button', { type: 'button', class: `btn ${cls}`, 'data-k': k, onclick: f }, ic ? icon(ic) : null, label);
-  const acts = visitActions(a);
-
-  if (offer) {
-    return panel('now-offer', t('pt.now.offerK'), t('pt.now.offer'), whenBlock(offer),
-      place(c) ? h('p', { class: 'now-place' }, icon('pin'), place(c)) : null,
-      h('div', { class: 'now-acts' },
-        btn(t('pl.visit.yes'), 'btn-primary btn-lg', `vy-${offer.id}`, () => acts.answer(offer, true), 'check'),
-        btn(t('pl.visit.no'), 'btn-ghost btn-lg', `vn-${offer.id}`, () => acts.answer(offer, false))));
-  }
-  if (booked) {
-    const remind = p.remind === 'none' ? t('pt.now.remindNone') : t(`pt.now.remind.${p.remind}`);
-    return panel('now-booked', inDays(Date.parse(booked.when), now), t('pt.now.booked'), whenBlock(booked),
-      d ? h('p', { class: 'now-place' }, icon('user'), doctorLine(d)) : null,
-      place(c) ? h('p', { class: 'now-place' }, icon('pin'), place(c)) : null,
-      h('div', { class: 'now-acts' },
-        btn(t('pl.visit.cal'), 'btn-primary btn-lg', `vc-${booked.id}`, () => acts.calendar(booked), 'calendar'),
-        btn(t('pl.visit.cant'), 'btn-ghost btn-lg', `vn-${booked.id}`, () => acts.answer(booked, false))),
-      h('p', { class: 'now-foot' }, icon('bell'), remind, ' ', h('a', { href: '#/visits' }, t('pt.now.remindEdit'))));
-  }
-  const lastIn = [...th].reverse().find((m) => m.from === 'doctor' && m.kind !== 'event');
-  if (unread && lastIn) {
-    return panel('now-reply', t('pt.now.replyK', { n: unread }), d ? t('pt.now.reply', { n: L(d.name) }) : t('pt.now.replyAny'),
-      h('div', { class: 'now-acts' }, btn(t('pt.now.read'), 'btn-primary btn-lg', 'now-read', () => $('newMsgs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 'chat')));
-  }
-  const last = th.filter((m) => m.kind !== 'event').at(-1);
-  if (last?.from === 'patient') {
-    const how = p.notify === 'none' ? t('pt.now.waitNone') : t(`pt.now.wait.${p.notify}`);
-    return panel('now-wait', t('pt.now.waitK', { d: when(last.at, now) }), t('pt.now.wait'), h('p', { class: 'now-text' }, how));
-  }
-  if (!o.hasMarks && !th.some((m) => m.from === 'patient')) {
-    return panel('now-start', t('pt.now.startK'), t('pt.now.start'), h('p', { class: 'now-text' }, t('pt.now.startText')),
-      h('div', { class: 'now-acts' }, btn(t('pt.now.startBtn'), 'btn-primary btn-lg', 'now-marks', () => { $('step-marks')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'tooth')));
-  }
-  if (o.nextCheck && daysFrom(parseLocal(o.nextCheck), now) <= 30) {
-    return panel('now-check', t('pt.now.checkK'), t('pt.now.check', { d: day(o.nextCheck) }), h('p', { class: 'now-text' }, t('pt.now.checkText')),
-      h('div', { class: 'now-acts' }, h('a', { class: 'btn btn-primary btn-lg', href: `tel:${c.phone}` }, icon('phone'), fmtPhone(c.phone))));
-  }
-  return panel('now-calm', t('pt.now.calmK'), t('pt.now.calm'), h('p', { class: 'now-text' }, t('pt.now.calmText')));
-}
-
 // ---------- лента ----------
 
 function entry(kind: string, head: Node | string, at: number | null, body: (Node | null)[], o: { mine?: boolean; cont?: boolean; id?: string } = {}) {
@@ -170,27 +112,12 @@ function dayRow(at: number, now: number, items: Node[], cls = '') {
       h('span', { class: 'sr' }, dayLabel(at, now))),
     h('div', { class: 'fd-items' }, items));
 }
-/** Шаг, которого ещё не было */
-function ghost(id: string, title: string, at: number | null, now: number, ...kids: (Node | null)[]) {
-  return h('li', { class: 'fd-d fd-next', id: `step-${id}` },
-    at !== null
-      ? h('div', { class: 'fd-date' }, h('span', { class: 'fd-n', 'aria-hidden': 'true' }, String(new Date(at).getDate())), h('span', { class: 'fd-m', 'aria-hidden': 'true' }, monthShort(at)), h('span', { class: 'sr' }, dayLabel(at, now)))
-      : h('div', { class: 'fd-date' }, h('span', { class: 'fd-dot', 'aria-hidden': 'true' })),
-    h('div', { class: 'fd-items' }, h('article', { class: `fd-e k-next k-${id}` },
-      h('header', { class: 'fd-h' }, h('span', { class: 'fd-k' }, h('span', { class: 'sr' }, t('pt.fe.ahead')), title)), ...kids)));
-}
-
-export function feedView(a: Actor, o: { chat: boolean; family: number }) {
+export function feedView(a: Actor) {
   const { p, c, d } = store.patientMe(a);
   const now = Date.now();
   const th = store.thread(a, p.id);
-  const unread = store.unread(a, p.id);
   if (!since || since.pid !== p.id) since = { pid: p.id, at: store.readSince(a, p.id) };
   const readAt = since.at;
-  const hasMarks = th.some((m) => m.kind === 'marks');
-  const afters = th.filter(isAfter);
-  const lastAfter = afters.at(-1);
-  const nextCheck = lastAfter?.next && lastAfter.next >= localDate(now) ? lastAfter.next : undefined;
 
   // эпизод — со дня снимка; всё, что раньше, — свёрнуто в «Раньше»
   const start = parseLocal(p.scanDate);
@@ -202,7 +129,7 @@ export function feedView(a: Actor, o: { chat: boolean; family: number }) {
   const pushDays = (msgs: Msg[], withScan: boolean, cls = '') => {
     let cur = '', items: Node[] = [], dayAt = 0, prev: Msg | undefined, marked = false;
     const flush = () => { if (items.length) rows.push(dayRow(dayAt, now, items, cls)); items = []; };
-    const list: (Msg | 'scan')[] = withScan ? ['scan', ...msgs] : msgs;
+    const list: (Msg | 'scan')[] = withScan && p.studyUid ? ['scan', ...msgs] : msgs;
     for (const m of list) {
       const at = m === 'scan' ? (Number.isNaN(start) ? now : start) : m.at;
       const k = localDate(at);
@@ -226,43 +153,16 @@ export function feedView(a: Actor, o: { chat: boolean; family: number }) {
   }
   pushDays(recent, true);
 
-  // впереди: чего ещё не было
-  const patientSaid = th.some((m) => m.from === 'patient');
-  const doctorSaid = th.some((m) => m.from === 'doctor' && m.kind !== 'event');
-  const last = th.filter((m) => m.kind !== 'event').at(-1);
-  const visitsAll = th.filter(isVisit);
-  const future = visitsAll.filter((m) => openVisit(m, now)).sort((x, y) => Date.parse(x.when) - Date.parse(y.when))[0];
-  const pastBooked = visitsAll.filter((m) => m.status === 'confirmed' && Date.parse(m.when) <= now).sort((x, y) => Date.parse(x.when) - Date.parse(y.when)).at(-1);
-  const afterPast = pastBooked && afters.some((m) => m.at >= Date.parse(pastBooked.when) - 6 * 3_600_000);
-  const editorOpen = !hasMarks || marksOpen || markDraft.size > 0 || markGone.size > 0 || pickFdi > 0;
-  if (!hasMarks && !patientSaid) {
-    rows.push(ghost('marks', t('pt.fe.nextMarks'), null, now, h('p', { class: 'fd-t' }, t('pt.marks.tap')), marksPanel(a, p)));
-  } else if (!doctorSaid || last?.from === 'patient') {
-    rows.push(ghost('answer', t('pt.fe.nextAnswer'), null, now, h('p', { class: 'fd-t' }, p.notify === 'none' ? t('pt.now.waitNone') : t(`pt.now.wait.${p.notify}`))));
-  }
-  if (doctorSaid && !future && !pastBooked) rows.push(ghost('visit', t('pt.fe.nextVisit'), null, now, h('p', { class: 'fd-t' }, t('pt.fe.nextVisitText'))));
-  if (future?.status === 'confirmed') rows.push(ghost('after', t('pt.fe.nextAfter'), Date.parse(future.when), now, h('p', { class: 'fd-t' }, t('pt.fe.nextAfterText'))));
-  else if (pastBooked && !afterPast && !future) rows.push(ghost('after', t('pt.fe.nextAfter'), null, now, h('p', { class: 'fd-t' }, t('pt.fe.nextAfterText'))));
-  if (nextCheck) {
-    rows.push(ghost('check', t('pt.fe.nextCheck'), parseLocal(nextCheck), now, h('p', { class: 'fd-t' }, t('pt.fe.nextCheckText', { d: day(nextCheck) })),
-      h('div', { class: 'fd-acts' },
-        h('a', { class: 'btn btn-quiet', href: `tel:${c.phone}` }, icon('phone'), t('pt.fe.call')),
-        h('button', {
-          type: 'button', class: 'btn btn-quiet', 'data-k': 'check-cal',
-          onclick: () => toCalendar(a, { id: `check-${lastAfter!.id}`, when: `${nextCheck}T10:00`, minutes: 30, title: t('pt.ics.check', { clinic: L(c.name) }), note: t('pt.ics.checkNote', { phone: fmtPhone(c.phone) }) }),
-        }, icon('calendar'), t('pl.visit.cal')))));
-  }
-
-  const title = o.family > 1 ? t('pt.feed.titleOf', { n: firstName(p.name) }) : t('pt.feed.title');
-  return h('div', { class: 'pt-page pt-home' },
-    h('header', { class: 'pt-hero' },
-      h('h1', { tabindex: -1 }, title),
-      h('p', { class: 'pt-sub' }, [L(c.name), d ? t('pt.feed.doctor', { n: L(d.name) }) : ''].filter(Boolean).join(', '))),
-    nowPanel(a, { p, c, d, th, unread, now, hasMarks, nextCheck }),
-    h('section', { class: 'feed', 'aria-labelledby': 'feed-h' },
-      h('h2', { id: 'feed-h', class: 'feed-h' }, t('pt.feed.story')),
-      h('ol', { class: 'fd', 'data-stick-page': o.chat ? '' : undefined }, rows)),
-    hasMarks && editorOpen ? h('section', { class: 'pt-sec marks-sec', id: 'marks' }, h('h2', {}, t('pt.marks.title')), h('p', { class: 'fd-t' }, t('pt.marks.tap')), marksPanel(a, p)) : null,
+  const doc = d ? h('div', { class: 'chat-h' }, avatar(d.name, 'lg'), h('div', {},
+    h('h1', { tabindex: -1 }, L(d.name)),
+    h('p', { class: 'pt-sub' }, [d.area ? t(`pl.area.${d.area}`) : L(d.spec), L(c.name)].filter(Boolean).join(', '))))
+    : h('header', { class: 'pt-hero' }, h('h1', { tabindex: -1 }, t('pt.chat.title')), h('p', { class: 'pt-sub' }, L(c.name)));
+  const editorOpen = marksOpen || markDraft.size > 0 || markGone.size > 0 || pickFdi > 0;
+  return h('div', { class: 'pt-page pt-chat' },
+    doc,
+    h('section', { class: 'feed', 'aria-label': t('pt.feed.story') },
+      h('ol', { class: 'fd', 'data-stick-page': '' }, rows)),
+    editorOpen ? h('section', { class: 'pt-sec marks-sec', id: 'marks' }, h('h2', {}, t('pt.marks.title')), h('p', { class: 'fd-t' }, t('pt.marks.tap')), marksPanel(a, p)) : null,
     composer(a, th.length));
 }
 
@@ -302,10 +202,10 @@ function composer(a: Actor, n: number) {
 }
 
 // ---------- что беспокоит: отметки на зубах ----------
-function marksPanel(a: Actor, p: Patient) {
+export function marksPanel(a: Actor, p: Patient) {
   if (draftFor !== p.id) { markDraft.clear(); markGone.clear(); pickFdi = 0; draftFor = p.id; clearDrafts('m-note'); }
   let fromViewer: Mark[] = [];
-  try { fromViewer = marksFromViewerNotes(localStorage.getItem(viewerNotesKey(p.studyUid))); } catch { /* хранилище недоступно */ }
+  if (p.studyUid) try { fromViewer = marksFromViewerNotes(localStorage.getItem(viewerNotesKey(p.studyUid))); } catch { /* хранилище недоступно */ }
   const sent = store.latest(a, p.id, 'marks');
   const base = new Map((sent?.marks ?? []).map((m) => [m.fdi, m]));
   // что видно на схеме сейчас: отправленное, поверх — черновик, без убранного

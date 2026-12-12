@@ -63,7 +63,7 @@ describe('итоги приёма', () => {
 
 describe('кабинет по номеру телефона', () => {
   const PH = DEMO.child.phone; // телефон Бакыта: он сам (два врача) и дочь
-  const pids = (s: Store, phone = PH) => s.people(phone).map((x) => [x.name, x.items.map((i) => i.pid)]);
+  const pids = (s: Store, phone: string = PH) => s.people(phone).map((x) => [x.name, x.items.map((i) => i.pid)]);
   it('в демо у Бакыта два лечения (терапевт и хирург) и дочь; свежие лечения сверху', () => {
     const { s } = fresh();
     expect(pids(s)).toEqual([['Бакыт Иванов', [DEMO.referral.id, 'demo-p-1']], ['Алия Иванова', [DEMO.child.id]]]);
@@ -79,7 +79,7 @@ describe('кабинет по номеру телефона', () => {
     const P = '+996700000004';
     expect(s.linkCode(P, stranger.code)).toMatchObject({ ok: false, reason: 'wrong' });
     expect(s.linkCode(P, 'JV-7K3M-Q9XA')).toMatchObject({ ok: false, reason: 'wrong' });
-    expect(s.linkCode(P, 'JV-R2XK-7PWD')).toEqual({ ok: false, reason: 'already' });
+    expect(s.linkCode(P, 'JV-R2XK-7PWD')).toEqual({ ok: false, reason: 'already', patientId: 'demo-p-4' });
     expect(s.linkCode(P, 'не код')).toMatchObject({ ok: false, reason: 'format' });
     expect(s.linkCode('не телефон', kid.code)).toMatchObject({ ok: false, reason: 'format' });
     expect(s.linkCode(P, kid.code.toLowerCase().replace(/-/g, ' '))).toEqual({ ok: true, patientId: kid.id });
@@ -231,6 +231,17 @@ describe('направление к коллеге и WhatsApp клиники', 
     expect(s.progress(GULNARA, 'demo-p-4')).toMatchObject({ turn: 'patient', visit: { status: 'proposed' } });
     expect(s.progress(patient(DEMO.child.id), DEMO.child.id).st.map((x) => x.state)).toEqual(['done', 'done', 'done', 'done', 'done']);
     expect(code(() => s.progress(patient('demo-p-1'), 'demo-p-4'))).toBe('denied');
+  });
+  it('маршрут: даты шагов идут по порядку, даже если пациент написал уже после диагноза', () => {
+    const { s } = fresh();
+    for (const pid of ['demo-p-1', DEMO.referral.id, 'demo-p-4', DEMO.child.id]) {
+      const dates = s.progress(patient(pid), pid).st.flatMap((x) => (x.at !== undefined ? [x.at] : []));
+      expect(dates).toEqual([...dates].sort((x, y) => x - y));
+    }
+    // у направленной карточки диагноз раньше первого письма пациента — у шага «где болит» даты нет
+    const ref = s.progress(patient(DEMO.referral.id), DEMO.referral.id).st;
+    expect(ref.find((x) => x.key === 'marks')).toMatchObject({ state: 'done' });
+    expect(ref.find((x) => x.key === 'dx')?.at).toBeTypeOf('number');
   });
 });
 

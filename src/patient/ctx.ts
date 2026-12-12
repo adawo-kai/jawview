@@ -32,8 +32,41 @@ export function setSession(s: PatientSession | null) {
 }
 /** Сеанс из хранилища: другая вкладка вошла, вышла или перешла к другому члену семьи */
 export function reloadSession() { sess = read(); }
-export const alive = () => !!sess && patientAlive(sess, store.cardOk(sess.phone, sess.pid, sess.cv), Date.now());
+/** Сеанс жив: срок не вышел (карточку, выпавшую из кабинета, решает settle()) */
+export const alive = () => !!sess && patientAlive({ ...sess, pid: '' }, true, Date.now());
 export const actor = (): Actor | null => (sess?.pid ? { t: 'patient', id: sess.pid } : null);
+/** Номер кабинета (подтверждён SMS) */
+export const phone = () => sess?.phone ?? '';
+/** Люди кабинета и их лечения */
+export const people = () => (sess ? store.people(sess.phone) : []);
+/** Человек, чьё лечение открыто, и его лечения */
+export const personOf = (pid: string) => people().find((m) => m.items.some((x) => x.pid === pid));
+/**
+ * Открыть лечение из кабинета: другая карточка — другой сеанс (pid и «версия» кода), черновики и
+ * недоделанные отметки прежнего лечения стираются, чтобы письмо одному врачу не ушло другому.
+ */
+export function openCard(pid: string, hash = '#/') {
+  const s = sess;
+  if (!s) return false;
+  const cv = store.cardVersion(s.phone, pid);
+  if (cv === undefined) return false;
+  if (pid !== s.pid || cv !== s.cv) { forget(); setSession({ ...s, pid, cv }); store.join({ t: 'patient', id: pid }); }
+  go(hash);
+  return true;
+}
+/**
+ * Открытая карточка выпала из кабинета (клиника выдала новый код, сменила номер): переходим к
+ * другому лечению или в пустой кабинет. Возвращает true, если что-то поменялось.
+ */
+export function settle(): boolean {
+  const s = sess;
+  if (!s) return false;
+  if (s.pid === '' ? !people().length : store.cardOk(s.phone, s.pid, s.cv)) return false;
+  const next = people()[0]?.items[0]?.pid ?? '';
+  forget();
+  setSession({ ...s, pid: next, cv: next ? store.cardVersion(s.phone, next) ?? 0 : 0 });
+  return true;
+}
 /** Лечения кабинета одним списком: кто, где, сколько нового; открытое сейчас — current */
 export function cards() {
   const s = sess;
