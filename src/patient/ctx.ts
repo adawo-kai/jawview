@@ -32,8 +32,14 @@ export function setSession(s: PatientSession | null) {
 }
 /** Сеанс из хранилища: другая вкладка вошла, вышла или перешла к другому члену семьи */
 export function reloadSession() { sess = read(); }
-export const alive = () => !!sess && patientAlive(sess, store.patientCodeAt(sess.pid), Date.now());
-export const actor = (): Actor | null => (sess ? { t: 'patient', id: sess.pid } : null);
+export const alive = () => !!sess && patientAlive(sess, store.cardOk(sess.phone, sess.pid, sess.cv), Date.now());
+export const actor = (): Actor | null => (sess?.pid ? { t: 'patient', id: sess.pid } : null);
+/** Лечения кабинета одним списком: кто, где, сколько нового; открытое сейчас — current */
+export function cards() {
+  const s = sess;
+  if (!s) return [];
+  return store.people(s.phone).flatMap((m) => m.items.map((x) => ({ id: x.pid, name: x.name, clinic: x.clinic.name, doctor: x.doctor?.name ?? '', unread: x.unread, current: x.pid === s.pid })));
+}
 
 /**
  * Забыть всё, что вкладка помнит о человеке: черновики, недоделанные отметки, открытые окна.

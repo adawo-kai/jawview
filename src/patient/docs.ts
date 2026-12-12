@@ -86,7 +86,7 @@ export function exportData(a: Actor) {
       case 'diagnosis': return hd + dxText(m).join('. ');
       case 'visit': return hd + preview(m, 'patient') + (m.note ? `. ${t('pl.visit.reason')} ${m.note}` : '');
       case 'aftercare': return hd + `${t('pl.after.title')}. ${afterText(m).join('. ')}`;
-      case 'event': return `${when(m.at)}: ${t('pl.ev.toYou', { name: L(store.person(a, m.to)?.name ?? '') })}`;
+      case 'event': return `${when(m.at)}: ${t(m.event === 'referred' ? 'pl.ev.ref' : 'pl.ev.toYou', { name: L(store.person(a, m.to)?.name ?? '') })}`;
     }
   };
   const text = [

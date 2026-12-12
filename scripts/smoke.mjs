@@ -226,12 +226,12 @@ await check('платформа: чужое не достаётся следую
   if (!/30 минут/.test(await st.textContent('.auth-card'))) throw new Error('нет объяснения, почему вышли');
   // подменённая база: опасные строки в каждом поле — ни внедрения, ни падения
   await st.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('jv:proto:v2'));
+    const db = JSON.parse(localStorage.getItem('jv:proto:v3'));
     const X = '"><img src=x onerror="document.title=\'XSS\'"><svg onload=alert(1)>';
     db.clinics[0].name = X; db.staff[0].name = X; db.patients[0].name = X; db.staff[0].templates = [X];
     db.msgs.push({ id: 'zz1', patientId: 'demo-p-1', from: 'doctor', authorId: db.staff[0].id, at: Date.now(), kind: 'text', text: X, junk: 'x'.repeat(5000) });
     db.__proto__ = { polluted: 1 };
-    localStorage.setItem('jv:proto:v2', JSON.stringify(db));
+    localStorage.setItem('jv:proto:v3', JSON.stringify(db));
   });
   await staffLogin(st, '0700 000 011');
   for (const hh of ['#/', '#/patients', '#/inbox/demo-p-1', '#/p/demo-p-1', '#/team', '#/me']) {
@@ -284,7 +284,7 @@ await check('кабинет: семья — дочь в один нажим, ч�
   await page.click('#f-submit');
   await page.waitForSelector('#f-err:not([hidden])');
   await page.keyboard.press('Escape');
-  if ((await page.locator('.fam-r').count()) !== 2) throw new Error('в семье не два человека');
+  if ((await page.locator('.fam-r').count()) !== 3) throw new Error('в кабинете не три карточки (два лечения Бакыта и дочь)');
   // назад к папе — его черновика больше нет, это нормально: переход стирает черновики
   await page.click('[data-k^=fam-go-demo-p-1]');
   await page.waitForFunction(() => /Бакыт/.test(document.querySelector('h1')?.textContent ?? ''));
@@ -359,7 +359,7 @@ await check('платформа: входы с сайта, сайт для па�
   await page.evaluate(() => localStorage.setItem('jv:staff:session', '{"sid":"x","at":1,"seen":1}'));
   await page.click('#reset');
   await page.locator('.dlg .btn-danger').click();
-  if (await page.evaluate(() => localStorage.getItem('jv:staff:session') || localStorage.getItem('jv:proto:v2'))) throw new Error('сброс демо оставил данные');
+  if (await page.evaluate(() => localStorage.getItem('jv:staff:session') || localStorage.getItem('jv:proto:v3'))) throw new Error('сброс демо оставил данные');
 });
 
 await check('платформа на телефоне (390 px): ни одной прокрутки вбок', async (page, ctx) => {

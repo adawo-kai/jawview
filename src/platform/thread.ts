@@ -103,7 +103,8 @@ export function afterCard(m: AfterMsg, o: { title?: string } = {}) {
 
 function eventLine(m: Extract<Msg, { kind: 'event' }>, o: ThreadOpts) {
   const name = L(o.store.person(o.actor, m.to)?.name ?? t('pl.doctorWord'));
-  const text = o.me === 'patient' ? t('pl.ev.toYou', { name }) : m.to === o.selfId ? t('pl.ev.toMe') : t('pl.ev.to', { name });
+  const ref = m.event === 'referred';
+  const text = o.me === 'patient' ? t(ref ? 'pl.ev.ref' : 'pl.ev.toYou', { name }) : m.to === o.selfId ? t(ref ? 'pl.ev.refMe' : 'pl.ev.toMe') : t(ref ? 'pl.ev.refTo' : 'pl.ev.to', { name });
   return h('li', { class: 'th-ev' }, icon('swap'), h('span', {}, text), h('time', {}, timeOf(m.at)));
 }
 

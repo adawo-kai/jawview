@@ -15,7 +15,7 @@ import { DB_KEY, DEMO, fmtPhone, normPhone, type Actor } from '../platform/store
 import { registerPlatformStrings } from '../platform/strings';
 import { L, avatar, checkbox, checked, clearAllErrs, clearDrafts, clearErr, drafts, errBox, field, firstName, input, showErr, swap } from '../platform/ui';
 import { registerPatientStrings } from './strings';
-import { actor, alive, ctx, focusSoon, forget, go, reloadSession, session, setSession, store, val } from './ctx';
+import { actor, alive, cards, ctx, focusSoon, forget, go, reloadSession, session, setSession, store, val } from './ctx';
 import { docsView } from './docs';
 import { whoDialog } from './family';
 import { feedView, leaveFeed } from './feed';
@@ -53,7 +53,7 @@ let loginNote = '';
  * а SMS приходит только на телефон пациента: без него сотрудник не войдёт в чужой кабинет.
  * cv — версия кода на момент первого шага: перевыпуск кода тем временем не даст войти.
  */
-let pending: (SmsStep & { pid: string; keep: boolean; cv: number }) | null = null;
+let pending: (SmsStep & { pid: string; keep: boolean; cv: number; code: string }) | null = null;
 function codeView(pd: NonNullable<typeof pending>) {
   return h('div', { class: 'pt-page pt-login pt-code' },
     h('div', { class: 'login-main' }, ...codeStep({
@@ -62,7 +62,12 @@ function codeView(pd: NonNullable<typeof pending>) {
         pending = null;
         const a: Actor = { t: 'patient', id: pd.pid };
         const now = Date.now();
-        setSession({ pid: pd.pid, at: now, seen: now, keep: pd.keep, cv: pd.cv });
+        // вход по коду — это ещё и «добавить карточку в кабинет» этого телефона
+        const l = store.linkCode(pd.phone, pd.code);
+        if (!l.ok && l.reason !== 'already') { showErr('l-err', l.reason === 'full' ? t('pt.fam.errFull') : t('pt.err.wrong')); go('#/login'); return; }
+        const cv = store.cardVersion(pd.phone, pd.pid);
+        if (cv !== pd.cv) { showErr('l-err', t('pt.err.wrong')); go('#/login'); return; }
+        setSession({ phone: pd.phone, pid: pd.pid, at: now, seen: now, keep: pd.keep, cv });
         if (!alive()) { setSession(null); showErr('l-err', t('pt.err.wrong')); go('#/login'); return; }
         store.join(a);
         clearDrafts('l-code', 'l-phone', 'l-keep');
@@ -91,7 +96,7 @@ function loginView() {
     if (!phone || cv === undefined) { showErr('l-err', t('pt.err.wrong')); return; }
     const o = requestSms(store, phone, 'l-err');
     if (!o) return;
-    pending = { phone, otp: o, sentAt: Date.now(), pid: r.patientId, keep: checked('l-keep'), cv };
+    pending = { phone, otp: o, sentAt: Date.now(), pid: r.patientId, keep: checked('l-keep'), cv, code: val('l-code') };
     clearDrafts('l-otp');
     go('#/login');
     focusSoon('l-otp');
@@ -140,7 +145,7 @@ function chrome(a: Actor | null, r: Route) {
   const { p } = store.patientMe(a);
   const n = store.unread(a, a.id);
   const offers = store.appointments(a).filter((x) => x.status === 'proposed' && x.at > Date.now()).length;
-  const fam = store.family(a);
+  const fam = cards();
   const others = fam.filter((m) => !m.current).reduce((s, m) => s + m.unread, 0);
   const cur: Tab = r === 'chat' ? 'home' : (r as Tab);
   const badge = (k: number) => (k ? h('span', { class: 'badge' }, h('span', { 'aria-hidden': 'true' }, String(k)), h('span', { class: 'sr' }, t('pl.newN', { n: k }))) : null);
@@ -174,7 +179,7 @@ function render(fresh = false) {
   if (r !== 'home' && r !== 'chat') leaveFeed();
   let view: HTMLElement;
   try {
-    const family = store.family(a).length;
+    const family = new Set(cards().map((m) => m.name)).size;
     view = r === 'visits' ? visitsView(a) : r === 'docs' ? docsView(a) : r === 'profile' ? profileView(a) : feedView(a, { chat: r === 'chat', family });
   } catch {
     // пациента больше нет (база сброшена) — вход недействителен

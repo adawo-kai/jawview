@@ -63,8 +63,11 @@ export const PATIENT_MAX_MS = 12 * 3_600_000;
 export const PATIENT_KEEP_MS = 30 * 86_400_000;
 
 export interface StaffSession { sid: string; at: number; seen: number }
-/** cv — «версия» кода (codeAt пациента) на момент входа: перевыпуск кода её меняет; seen — последнее действие */
-export interface PatientSession { pid: string; at: number; seen: number; keep: boolean; cv: number }
+/**
+ * Кабинет по номеру телефона, подтверждённому SMS. pid — открытое лечение (карточка), '' — в кабинете
+ * ещё нет карточек; cv — «версия» её кода: перевыпуск кода её меняет; seen — последнее действие.
+ */
+export interface PatientSession { phone: string; pid: string; at: number; seen: number; keep: boolean; cv: number }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const id = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9-]{1,40}$/i.test(x);
@@ -81,7 +84,8 @@ export function parsePatientSession(raw: string | null): PatientSession | null {
   if (!raw) return null;
   try {
     const x: unknown = JSON.parse(raw);
-    return isObj(x) && id(x.pid) && num(x.at) && num(x.seen) && typeof x.keep === 'boolean' && num(x.cv) ? { pid: x.pid, at: x.at, seen: x.seen, keep: x.keep, cv: x.cv } : null;
+    return isObj(x) && typeof x.phone === 'string' && /^\+996[1-9]\d{8}$/.test(x.phone) && (x.pid === '' || id(x.pid)) && num(x.at) && num(x.seen) && typeof x.keep === 'boolean' && num(x.cv)
+      ? { phone: x.phone, pid: x.pid, at: x.at, seen: x.seen, keep: x.keep, cv: x.cv } : null;
   } catch { return null; }
 }
 
@@ -89,7 +93,7 @@ export function parsePatientSession(raw: string | null): PatientSession | null {
 export const staffAlive = (s: StaffSession, now: number) =>
   s.at <= now + 60_000 && s.seen <= now + 60_000 && now - s.seen < IDLE_MS && now - s.at < STAFF_MAX_MS;
 
-/** Сеанс пациента: код с тех пор не перевыпускали, срок не истёк, во вкладке — были действия за 30 минут */
-export const patientAlive = (s: PatientSession, codeAt: number | undefined, now: number) =>
-  codeAt !== undefined && s.cv === codeAt && s.at <= now + 60_000 && s.seen <= now + 60_000
+/** Сеанс пациента: открытая карточка всё ещё в кабинете с тем же кодом, срок не истёк, во вкладке — были действия за 30 минут */
+export const patientAlive = (s: PatientSession, cardOk: boolean, now: number) =>
+  (s.pid === '' || cardOk) && s.at <= now + 60_000 && s.seen <= now + 60_000
   && now - s.at < (s.keep ? PATIENT_KEEP_MS : PATIENT_MAX_MS) && (s.keep || now - s.seen < IDLE_MS);

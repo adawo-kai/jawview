@@ -57,18 +57,18 @@ describe('телефоны и коды', () => {
 describe('права: кто что видит', () => {
   it('врач видит только своих пациентов и только их переписку', () => {
     const { s } = fresh();
-    expect(ids(s.rows(NURIYA))).toEqual(['demo-p-2', 'demo-p-5']);
-    expect(code(() => s.patient(NURIYA, 'demo-p-1'))).toBe('denied');
+    expect(ids(s.rows(NURIYA))).toEqual(['demo-p-2', 'demo-p-5', 'demo-p-7']);
+    expect(code(() => s.patient(NURIYA, 'demo-p-1'))).toBe('denied'); // Бакыт у неё — своей карточкой (направление), переписка с Айбеком — не её
     expect(code(() => s.thread(NURIYA, 'demo-p-1'))).toBe('denied');
     expect(code(() => s.stage(NURIYA, 'demo-p-1'))).toBe('denied');
     expect(s.canChat(NURIYA, 'demo-p-2')).toBe(true);
     expect(s.thread(NURIYA, 'demo-p-2').length).toBeGreaterThan(0);
-    expect(s.appointments(NURIYA)).toEqual([]); // у её пациентов приёмов нет, у чужих — не её дело
+    expect(s.appointments(NURIYA).map((x) => x.patientId)).toEqual(['demo-p-7']); // только её приглашение Бакыту
   });
 
   it('администратор видит всех пациентов клиники и приёмы, но не переписку', () => {
     const { s } = fresh();
-    expect(ids(s.rows(GULNARA))).toEqual(['demo-p-1', 'demo-p-2', 'demo-p-3', 'demo-p-4', 'demo-p-5', 'demo-p-6']);
+    expect(ids(s.rows(GULNARA)).sort()).toEqual(['demo-p-1', 'demo-p-2', 'demo-p-3', 'demo-p-4', 'demo-p-5', 'demo-p-6', 'demo-p-7']);
     for (const r of s.rows(GULNARA)) { expect(r.marks).toBeUndefined(); expect(r.unread).toBe(0); }
     expect(code(() => s.thread(GULNARA, 'demo-p-1'))).toBe('denied');
     expect(s.canChat(GULNARA, 'demo-p-1')).toBe(false);
@@ -76,33 +76,34 @@ describe('права: кто что видит', () => {
     expect(s.unreadTotal(GULNARA)).toBe(0);
     expect(s.stage(GULNARA, 'demo-p-2')).toMatchObject({ stage: 'waiting' }); // этап виден: можно напомнить врачу
     // прошлые приёмы — тоже: это история
-    expect(s.appointments(GULNARA).map((a) => [a.patientId, a.status])).toEqual([['demo-p-1', 'confirmed'], ['demo-p-6', 'confirmed'], ['demo-p-4', 'proposed'], ['demo-p-1', 'confirmed']]);
+    expect(s.appointments(GULNARA).map((a) => [a.patientId, a.status])).toEqual([['demo-p-1', 'confirmed'], ['demo-p-6', 'confirmed'], ['demo-p-4', 'proposed'], ['demo-p-1', 'confirmed'], ['demo-p-7', 'proposed']]);
     expect(code(() => s.send(GULNARA, 'demo-p-1', { kind: 'text', text: 'а' }))).toBe('denied');
   });
 
   it('врач-администратор видит всех, а отметки и непрочитанное — только своих', () => {
     const { s } = fresh();
     const rows = new Map(s.rows(AIBEK).map((r) => [r.p.id, r]));
-    expect(rows.size).toBe(6);
+    expect(rows.size).toBe(7);
     expect([...rows.get('demo-p-1')!.marks!]).toEqual([[36, 'pain'], [47, 'question']]);
     expect(rows.get('demo-p-2')!.marks).toBeUndefined();
     expect(code(() => s.thread(AIBEK, 'demo-p-2'))).toBe('denied');
     expect(s.latest(AIBEK, 'demo-p-1', 'diagnosis')).toMatchObject({ dx: 'caries' });
-    expect(s.unreadTotal(NURIYA)).toBe(2);
+    expect(s.unreadTotal(NURIYA)).toBe(3);
     expect(s.unreadTotal(AIBEK)).toBe(0);
   });
 
   it('пациент видит только себя, а о враче — имя и специальность', () => {
     const { s } = fresh();
-    expect(s.thread(P1, 'demo-p-1').length).toBe(7);
+    expect(s.thread(P1, 'demo-p-1').length).toBe(10);
     expect(code(() => s.thread(P1, 'demo-p-2'))).toBe('denied');
     expect(code(() => s.send(P1, 'demo-p-2', { kind: 'text', text: 'а' }))).toBe('denied');
     const me = s.patientMe(P1);
-    expect(Object.keys(me.d!).sort()).toEqual(['id', 'name', 'spec']);
+    expect(Object.keys(me.d!).sort()).toEqual(['area', 'id', 'name', 'spec']);
     expect(me.d!.name).toBe('Айбек Токтогулов');
     // сотрудники, которых нет в его переписке, для пациента не существуют
-    expect(s.person(P1, DEMO.staff.nuriya)).toBeUndefined();
+    expect(s.person(P3, DEMO.staff.nuriya)).toBeUndefined();
     expect(s.person(P1, DEMO.staff.gulnara)).toBeUndefined();
+    expect(s.person(P1, DEMO.staff.nuriya)?.name).toBe('Нурия Абдыкадырова'); // Айбек направил к ней — в переписке
     expect(s.person(P2, DEMO.staff.nuriya)?.name).toBe('Нурия Абдыкадырова');
     expect(s.appointments(P1)).toHaveLength(2); // чистка полгода назад и пломба через два дня
     expect(s.unread(P4, 'demo-p-4')).toBe(2);
@@ -151,7 +152,7 @@ describe('права: кто что видит', () => {
   it('отключённый сотрудник теряет доступ сразу; его пациенты переходят с перепиской', () => {
     const { s } = fresh();
     expect(code(() => s.setStaffActive(AIBEK, DEMO.staff.nuriya, false))).toBe('hasPatients');
-    expect(s.reassignAll(AIBEK, DEMO.staff.nuriya, DEMO.staff.aibek)).toBe(2);
+    expect(s.reassignAll(AIBEK, DEMO.staff.nuriya, DEMO.staff.aibek)).toBe(3);
     s.setStaffActive(AIBEK, DEMO.staff.nuriya, false);
     expect(code(() => s.rows(NURIYA))).toBe('denied');
     expect(s.staffOk(DEMO.staff.nuriya)).toBe(false);
@@ -236,12 +237,15 @@ describe('вход пациента: код с карточки и телефо�
   it('новый код: старый перестаёт работать, прежние входы закрываются', () => {
     const { s, c } = fresh();
     const cv = s.patientCodeAt('demo-p-1')!;
-    const sess = { pid: 'demo-p-1', at: c.t, seen: c.t, keep: true, cv };
-    expect(patientAlive(sess, s.patientCodeAt('demo-p-1'), c.t)).toBe(true);
+    const sess = { phone: '+996700000001', pid: 'demo-p-1', at: c.t, seen: c.t, keep: true, cv };
+    const ok = () => patientAlive(sess, s.cardOk(sess.phone, sess.pid, sess.cv), c.t);
+    expect(ok()).toBe(true);
     expect(code(() => s.reissueCode(NURIYA, 'demo-p-1'))).toBe('denied');
     const fresh2 = s.reissueCode(AIBEK, 'demo-p-1');
     expect(fresh2).not.toBe('JV-7K3M-Q9XA');
-    expect(patientAlive(sess, s.patientCodeAt('demo-p-1'), c.t)).toBe(false);
+    expect(ok()).toBe(false);
+    // и из кабинета карточка выпала: вернуть её можно только новым кодом
+    expect(s.people('+996700000001').flatMap((x) => x.items.map((i) => i.pid))).not.toContain('demo-p-1');
     expect(s.patientLogin('JV-7K3M-Q9XA', '0700000001')).toEqual({ ok: false, reason: 'wrong' });
     expect(s.patientLogin(fresh2, '0700000001')).toMatchObject({ ok: true });
     // перевыпуск в ту же миллисекунду тоже меняет «версию» кода
@@ -315,22 +319,25 @@ describe('сеансы', () => {
     expect(staffAlive({ sid: 'a', at: now + 3_600_000, seen: now }, now)).toBe(false); // «из будущего» — подделка
   });
   it('сеанс пациента: на вкладку — 30 минут без действий и не больше 12 часов, «не выходить» — 30 дней, перевыпуск кода закрывает', () => {
-    expect(parsePatientSession('{"pid":"demo-p-1","at":1,"seen":2,"keep":true,"cv":5}')).toEqual({ pid: 'demo-p-1', at: 1, seen: 2, keep: true, cv: 5 });
+    expect(parsePatientSession('{"phone":"+996700000001","pid":"demo-p-1","at":1,"seen":2,"keep":true,"cv":5}')).toEqual({ phone: '+996700000001', pid: 'demo-p-1', at: 1, seen: 2, keep: true, cv: 5 });
+    expect(parsePatientSession('{"phone":"+996555000111","pid":"","at":1,"seen":2,"keep":false,"cv":0}')?.pid).toBe(''); // пустой кабинет
+    expect(parsePatientSession('{"pid":"demo-p-1","at":1,"seen":2,"keep":true,"cv":5}')).toBeNull(); // старый вход без телефона
+    expect(parsePatientSession('{"phone":"700000001","pid":"demo-p-1","at":1,"seen":2,"keep":true,"cv":5}')).toBeNull();
     for (const raw of ['{"pid":"demo-p-1","at":1,"seen":1,"keep":"yes","cv":5}', '{"pid":"demo-p-1","at":1,"seen":1,"keep":true}',
       '{"pid":"../x","at":1,"seen":1,"keep":true,"cv":1}', '{"pid":"demo-p-1","at":1,"keep":true,"cv":5}']) {
       expect(parsePatientSession(raw)).toBeNull();
     }
-    const ps = { pid: 'demo-p-1', at: now - 1000, seen: now - 1000, keep: false, cv: 5 };
+    const ps = { phone: '+996700000001', pid: 'demo-p-1', at: now - 1000, seen: now - 1000, keep: false, cv: 5 };
     // закрытую вкладку браузер восстанавливает с хранилищем: без действий 30 минут — вход закрыт
-    expect(patientAlive({ ...ps, seen: now - IDLE_MS }, 5, now)).toBe(false);
-    expect(patientAlive({ ...ps, seen: now - IDLE_MS, keep: true }, 5, now)).toBe(true);
-    expect(patientAlive({ ...ps, seen: now + 3_600_000 }, 5, now)).toBe(false);
-    expect(patientAlive(ps, 5, now)).toBe(true);
-    expect(patientAlive(ps, 6, now)).toBe(false);
-    expect(patientAlive(ps, undefined, now)).toBe(false);
-    expect(patientAlive({ ...ps, at: now - PATIENT_MAX_MS, seen: now }, 5, now)).toBe(false);
-    expect(patientAlive({ ...ps, keep: true, at: now - PATIENT_MAX_MS }, 5, now)).toBe(true);
-    expect(patientAlive({ ...ps, keep: true, at: now - PATIENT_KEEP_MS }, 5, now)).toBe(false);
+    expect(patientAlive({ ...ps, seen: now - IDLE_MS }, true, now)).toBe(false);
+    expect(patientAlive({ ...ps, seen: now - IDLE_MS, keep: true }, true, now)).toBe(true);
+    expect(patientAlive({ ...ps, seen: now + 3_600_000 }, true, now)).toBe(false);
+    expect(patientAlive(ps, true, now)).toBe(true);
+    expect(patientAlive(ps, false, now)).toBe(false); // карточку перевыпустили или убрали из кабинета
+    expect(patientAlive({ ...ps, pid: '' }, false, now)).toBe(true); // в пустом кабинете проверять нечего
+    expect(patientAlive({ ...ps, at: now - PATIENT_MAX_MS, seen: now }, true, now)).toBe(false);
+    expect(patientAlive({ ...ps, keep: true, at: now - PATIENT_MAX_MS }, true, now)).toBe(true);
+    expect(patientAlive({ ...ps, keep: true, at: now - PATIENT_KEEP_MS }, true, now)).toBe(false);
   });
 });
 
@@ -463,10 +470,11 @@ describe('пациенты клиники', () => {
     expect(p.doctorId).toBe(DEMO.staff.nuriya);
     expect(p.scanDate).toMatch(/^\d{4}-\d{2}-\d{2}$/); // пустая дата — сегодня
   });
-  it('номер исследования обязателен и не повторяется в клинике — иначе отметки одного видны другому', () => {
+  it('номер исследования не повторяется в клинике — иначе отметки одного видны другому; без снимка — пусто', () => {
     const { s } = fresh();
     const add = (uid: string) => s.addPatient(AIBEK, { name: 'П', phone: '0700000009', doctorId: DEMO.staff.aibek, scanDate: '', studyUid: uid });
-    expect(code(() => add(''))).toBe('study');
+    expect(add('')).toMatchObject({ studyUid: '', scanDate: '' }); // консультация без КЛКТ
+    expect(add('')).toMatchObject({ studyUid: '' }); // и таких может быть много
     expect(code(() => add('<script>'))).toBe('study');
     expect(code(() => add(DEMO_STUDY))).toBe('study'); // уже у Бакыта
     expect(add('1.2.840.99.1').studyUid).toBe('1.2.840.99.1');
@@ -489,8 +497,8 @@ describe('пациенты клиники', () => {
     expect(ids(s.rows(GULNARA, { q: '0004' }))).toEqual(['demo-p-4']);
     expect(ids(s.rows(GULNARA, { q: 'jv t6bn 4qhs' }))).toEqual(['demo-p-5']);
     expect(ids(s.rows(GULNARA, { q: '00' }))).toEqual([]); // две цифры — слишком мало
-    expect(ids(s.rows(GULNARA, { stage: 'waiting' }))).toEqual(['demo-p-2']);
-    expect(ids(s.rows(GULNARA, { doctorId: DEMO.staff.nuriya }))).toEqual(['demo-p-2', 'demo-p-5']);
+    expect(ids(s.rows(GULNARA, { stage: 'waiting' }))).toEqual(['demo-p-2', 'demo-p-7']);
+    expect(ids(s.rows(GULNARA, { doctorId: DEMO.staff.nuriya }))).toEqual(['demo-p-2', 'demo-p-5', 'demo-p-7']);
     expect(ids(s.rows(AIBEK, { mine: true }))).toEqual(['demo-p-1', 'demo-p-3', 'demo-p-4', 'demo-p-6']);
   });
 });
@@ -631,8 +639,8 @@ describe('данные из хранилища — чужие', () => {
     );
     const back = parseDb(JSON.stringify(db))!;
     expect(back.msgs.map((m) => m.id).filter((i) => /^x\d$|^ok$/.test(i))).toEqual(['ok']);
-    expect(back.patients.map((p) => p.id)).toEqual(['demo-p-1', 'demo-p-2', 'demo-p-3', 'demo-p-4', 'demo-p-5', 'demo-p-6']);
-    expect(back.staff.map((x) => x.id)).toEqual([DEMO.staff.aibek, DEMO.staff.nuriya, DEMO.staff.gulnara, 'evil-dr']);
+    expect(back.patients.map((p) => p.id)).toEqual(['demo-p-1', 'demo-p-2', 'demo-p-3', 'demo-p-4', 'demo-p-5', 'demo-p-6', 'demo-p-7']);
+    expect(back.staff.map((x) => x.id)).toEqual([DEMO.staff.aibek, DEMO.staff.nuriya, DEMO.staff.gulnara, 'demo-dr-3', 'demo-dr-4', 'demo-dr-5', 'evil-dr']);
   });
 
   it('в базу возвращаются только известные поля; прототип объектов не портится', () => {

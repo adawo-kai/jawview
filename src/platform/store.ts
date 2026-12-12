@@ -32,6 +32,9 @@ export const STAFF_NOTIFY = ['sms', 'none'] as const;
 export const REMINDERS = ['day', 'hours', 'none'] as const;
 export type Remind = (typeof REMINDERS)[number];
 export type StaffNotify = (typeof STAFF_NOTIFY)[number];
+/** Специальность врача: по ней пациент ищет клинику; список растёт вместе с платформой */
+export const AREAS = ['therapist', 'surgeon', 'implant', 'ortho', 'prosth', 'perio', 'kids', 'maxfac', 'radiology', 'hygiene'] as const;
+export type Area = (typeof AREAS)[number];
 /** Где пациент в пути — порядок важности для клиники */
 export type Stage = 'waiting' | 'invited' | 'joined' | 'answered' | 'diagnosed';
 export const STAGES: readonly Stage[] = ['waiting', 'invited', 'joined', 'answered', 'diagnosed'];
@@ -39,6 +42,12 @@ export const STAGES: readonly Stage[] = ['waiting', 'invited', 'joined', 'answer
 export interface Clinic {
   id: string; name: string; city: string; address: string; phone: string; hours: string; license: string;
   status: 'review' | 'active'; createdAt: number;
+  /**
+   * WhatsApp клиники (прототип: подключение понарошку). Подключён — сообщения врача уходят пациенту
+   * ещё и в WhatsApp, а ответы оттуда появляются в переписке. Настоящее подключение — через Meta
+   * (WhatsApp Business Platform, режим «приложение и платформа на одном номере»), нужен сервер.
+   */
+  wa?: { phone: string; at: number };
 }
 export interface Staff {
   id: string; clinicId: string; name: string; phone: string; spec: string;
@@ -50,6 +59,8 @@ export interface Staff {
   /** Быстрые ответы врача */
   templates: string[];
   notify: StaffNotify;
+  /** Специальность для поиска; у администратора без приёма её нет */
+  area?: Area;
 }
 export interface Patient {
   id: string; clinicId: string; doctorId: string; name: string; phone: string;
@@ -57,9 +68,12 @@ export interface Patient {
   code: string;
   /** Когда выдан код: сеансы, начатые раньше, недействительны */
   codeAt: number;
-  /** Номер исследования из DICOM — по нему отметки пациента ложатся на копию снимка у врача */
+  /** Номер исследования из DICOM — по нему отметки пациента ложатся на копию снимка у врача; '' — снимка нет */
   studyUid: string;
+  /** День снимка; '' — снимка нет (пришёл по заявке, лечится без КЛКТ) */
   scanDate: string; createdAt: number; joinedAt?: number;
+  /** Направление к другому врачу клиники: с какой карточки (первой) началось лечение */
+  of?: string;
   notify: PatientNotify;
   remind: Remind;
 }
@@ -68,6 +82,8 @@ interface MsgBase {
   id: string; patientId: string; from: 'patient' | 'doctor'; at: number;
   /** Кто из сотрудников написал (врач, который вёл пациента тогда) */
   by?: string;
+  /** Пришло из WhatsApp или ушло ещё и в WhatsApp (прототип) */
+  via?: 'wa';
 }
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type Msg =
@@ -75,7 +91,7 @@ export type Msg =
   | (MsgBase & { kind: 'marks'; marks: Mark[] })
   | (MsgBase & { kind: 'diagnosis'; teeth: number[]; dx: Diagnosis; plan: string; urgency: Urgency })
   | (MsgBase & { kind: 'visit'; when: string; status: VisitStatus; note: string; upd?: number; updBy?: 'patient' | 'doctor' })
-  | (MsgBase & { kind: 'event'; event: 'reassigned'; to: string })
+  | (MsgBase & { kind: 'event'; event: 'reassigned' | 'referred'; to: string })
   /** Итоги приёма: что сделали, что делать дома, когда прийти на следующий осмотр (YYYY-MM-DD) */
   | (MsgBase & { kind: 'aftercare'; done: string; recs: string; next?: string });
 export type MsgBody = DistOmit<Msg, keyof MsgBase>;
@@ -88,9 +104,22 @@ export type DoctorBody =
   | { kind: 'visit'; when: string; replaces?: string }
   | { kind: 'aftercare'; done: string; recs: string; next?: string };
 
+/**
+ * Заявка из поиска: человек нашёл клинику сам и написал, что беспокоит. Клиника принимает её
+ * (назначает врача — появляется карточка, сразу в кабинете этого телефона) или отказывает.
+ */
+export interface Req {
+  id: string; clinicId: string; phone: string; name: string; text: string; at: number;
+  /** К кому хочет человек (врач клиники) и по какой специальности — пожелание, решает клиника */
+  doctorId?: string; area?: Area;
+  status: 'new' | 'accepted' | 'declined' | 'cancelled';
+  /** Карточка, созданная при приёме заявки; ответ клиники при отказе; когда решили */
+  pid?: string; note?: string; upd?: number;
+}
 export interface Db {
-  v: 2;
+  v: 3;
   clinics: Clinic[]; staff: Staff[]; patients: Patient[]; msgs: Msg[];
+  reqs: Req[];
   /** До какого момента прочитана переписка: `${'doctor'|'patient'}:${patientId}` */
   read: Record<string, number>;
   /** Неверные попытки входа: `c:<код>` и `p:<телефон>`; at — когда была последняя */
@@ -98,16 +127,40 @@ export interface Db {
   /** Сколько SMS-кодов запрошено на номер с начала окна since */
   sms: Record<string, { n: number; since: number }>;
   /**
-   * Семья в одном кабинете: по телефону — пациенты, чью карточку владелец номера уже показал
-   * (код с карточки). cv — «версия» кода: перевыпуск карточки убирает человека из семьи.
+   * Кабинет по номеру телефона: карточки, которые владелец номера показал кодом (или клиника
+   * открыла по его заявке, или врач направил к коллеге). Все лечения человека в разных клиниках
+   * и у разных врачей и карточки семьи — у всех записан этот телефон. cv — «версия» кода:
+   * перевыпуск карточки убирает её из кабинета.
    */
-  fam: Record<string, { pid: string; cv: number }[]>;
+  acc: Record<string, { pid: string; cv: number }[]>;
 }
 
 /** Кто спрашивает: каждый вызов «сервера» получает его и проверяет права */
 export type Actor = { t: 'staff'; id: string } | { t: 'patient'; id: string };
 /** Сотрудник глазами пациента: только имя и специальность */
-export interface DoctorCard { id: string; name: string; spec: string }
+export interface DoctorCard { id: string; name: string; spec: string; area?: Area }
+/** Лечение в кабинете: карточка, клиника и врач — всё, что нужно для списка */
+export interface Treatment {
+  pid: string; name: string; clinic: Clinic; doctor?: DoctorCard; stage: Stage; unread: number; last: number;
+  progress: Progress;
+}
+/** Остановки «маршрута» лечения: снимок (или обращение без снимка), где болит, диагноз, приём, после приёма */
+export const STATIONS = ['scan', 'marks', 'dx', 'visit', 'after'] as const;
+export type StationKey = (typeof STATIONS)[number];
+export type StationState = 'done' | 'now' | 'next' | 'skip';
+/**
+ * Где лечение на маршруте — по видам сообщений, без их содержания: это можно показать каждому,
+ * кто видит пациента. turn — чей ход: пациента (ответить на приглашение, показать, где болит),
+ * врача (пациент ждёт ответа, нужен диагноз или приём) или ничей (ждём дня приёма, лечение позади).
+ */
+export interface Progress {
+  st: { key: StationKey; state: StationState }[];
+  noScan: boolean; turn: 'patient' | 'doctor' | 'none';
+  visit?: { id: string; when: string; status: VisitStatus };
+  waitSince?: number;
+}
+/** Человек в кабинете (сам владелец номера или член семьи) и его лечения */
+export interface Person { key: string; name: string; items: Treatment[]; unread: number }
 export interface Row {
   p: Patient; stage: Stage; unread: number;
   /** Последнее событие у пациента: для сортировки */
@@ -120,13 +173,15 @@ export interface Row {
 }
 export interface Appt { id: string; patientId: string; doctorId: string; when: string; at: number; status: VisitStatus; note: string }
 
-export const DB_KEY = 'jv:proto:v2';
-const OLD_KEYS = ['jv:proto:v1'];
+export const DB_KEY = 'jv:proto:v3';
+const OLD_KEYS = ['jv:proto:v1', 'jv:proto:v2'];
 export const LIMITS = {
   name: 80, short: 120, spec: 80, hours: 120, license: 80, text: 2000, plan: 1000, note: 300, marks: 32,
   msgs: 3000, patients: 500, clinics: 50, staff: 300, staffPerClinic: 50, fails: 300, sms: 300, templates: 12, template: 500,
-  /** людей в одном семейном кабинете и телефонов с семьёй */
-  family: 6, fam: 300,
+  /** карточек (лечений и семьи) в одном кабинете и кабинетов всего */
+  cabinet: 16, acc: 300,
+  /** заявок всего и открытых от одного телефона */
+  reqs: 300, reqsOpen: 3,
 } as const;
 export const MAX_TRIES = 5;
 export const LOCK_MS = 60_000;
@@ -138,7 +193,7 @@ const DAY = 86_400_000;
 
 export type ErrCode =
   | 'required' | 'phone' | 'phoneTaken' | 'doctor' | 'clinic' | 'full' | 'patient' | 'message' | 'storage' | 'study'
-  | 'denied' | 'lastAdmin' | 'self' | 'hasPatients' | 'role' | 'visit' | 'when' | 'phoneOwn' | 'after' | 'next';
+  | 'denied' | 'lastAdmin' | 'self' | 'hasPatients' | 'role' | 'visit' | 'when' | 'phoneOwn' | 'after' | 'next' | 'request' | 'handled';
 export class FormError extends Error {
   constructor(public code: ErrCode) { super(code); }
 }
@@ -167,32 +222,40 @@ function validMark(x: unknown): x is Mark {
 function validMsg(x: unknown): x is Msg {
   if (!isObj(x) || !isId(x.id) || !isId(x.patientId) || !(x.from === 'patient' || x.from === 'doctor') || !num(x.at)) return false;
   if (x.by !== undefined && !isId(x.by)) return false;
+  if (x.via !== undefined && x.via !== 'wa') return false;
   switch (x.kind) {
     case 'text': return full(x.text, LIMITS.text);
     case 'marks': return Array.isArray(x.marks) && x.marks.length >= 1 && x.marks.length <= LIMITS.marks && x.marks.every(validMark);
     case 'diagnosis': return Array.isArray(x.teeth) && x.teeth.length <= 32 && x.teeth.every(isFdi) && oneOf(DIAGNOSES, x.dx) && str(x.plan, LIMITS.plan) && oneOf(URGENCIES, x.urgency);
     case 'visit': return whenOk(x.when) && oneOf(VISIT_STATUSES, x.status) && str(x.note, LIMITS.note)
       && (x.upd === undefined || num(x.upd)) && (x.updBy === undefined || x.updBy === 'patient' || x.updBy === 'doctor');
-    case 'event': return x.event === 'reassigned' && isId(x.to);
+    case 'event': return (x.event === 'reassigned' || x.event === 'referred') && isId(x.to);
     case 'aftercare': return x.from === 'doctor' && str(x.done, LIMITS.plan) && str(x.recs, LIMITS.plan) && (full(x.done, LIMITS.plan) || full(x.recs, LIMITS.plan))
       && (x.next === undefined || dateOk(x.next));
     default: return false;
   }
 }
 const validClinic = (x: unknown): x is Clinic => isObj(x) && isId(x.id) && full(x.name, LIMITS.name) && str(x.city, LIMITS.name) && str(x.address, LIMITS.short)
-  && phoneOk(x.phone) && str(x.hours, LIMITS.hours) && str(x.license, LIMITS.license) && (x.status === 'review' || x.status === 'active') && num(x.createdAt);
+  && phoneOk(x.phone) && str(x.hours, LIMITS.hours) && str(x.license, LIMITS.license) && (x.status === 'review' || x.status === 'active') && num(x.createdAt)
+  && (x.wa === undefined || (isObj(x.wa) && phoneOk(x.wa.phone) && num(x.wa.at)));
 const validStaff = (x: unknown): x is Staff => isObj(x) && isId(x.id) && isId(x.clinicId) && full(x.name, LIMITS.name) && phoneOk(x.phone) && str(x.spec, LIMITS.spec)
   && bool(x.doctor) && bool(x.admin) && bool(x.active) && num(x.createdAt) && oneOf(STAFF_NOTIFY, x.notify)
-  && Array.isArray(x.templates) && x.templates.length <= LIMITS.templates && x.templates.every((s) => full(s, LIMITS.template));
+  && Array.isArray(x.templates) && x.templates.length <= LIMITS.templates && x.templates.every((s) => full(s, LIMITS.template))
+  && (x.area === undefined || oneOf(AREAS, x.area));
 const validPatient = (x: unknown): x is Patient => isObj(x) && isId(x.id) && isId(x.clinicId) && isId(x.doctorId) && full(x.name, LIMITS.name) && phoneOk(x.phone)
-  && typeof x.code === 'string' && CODE_RE.test(x.code) && num(x.codeAt) && typeof x.studyUid === 'string' && STUDY_RE.test(x.studyUid)
-  && dateOk(x.scanDate) && num(x.createdAt) && (x.joinedAt === undefined || num(x.joinedAt)) && oneOf(PATIENT_NOTIFY, x.notify);
+  && typeof x.code === 'string' && CODE_RE.test(x.code) && num(x.codeAt) && typeof x.studyUid === 'string' && (x.studyUid === '' || STUDY_RE.test(x.studyUid))
+  && (x.scanDate === '' || dateOk(x.scanDate)) && num(x.createdAt) && (x.joinedAt === undefined || num(x.joinedAt)) && oneOf(PATIENT_NOTIFY, x.notify)
+  && (x.of === undefined || isId(x.of));
+const validReq = (x: unknown): x is Req => isObj(x) && isId(x.id) && isId(x.clinicId) && phoneOk(x.phone) && full(x.name, LIMITS.name) && full(x.text, LIMITS.text)
+  && num(x.at) && (x.doctorId === undefined || isId(x.doctorId)) && (x.area === undefined || oneOf(AREAS, x.area))
+  && oneOf(['new', 'accepted', 'declined', 'cancelled'] as const, x.status) && (x.pid === undefined || isId(x.pid))
+  && (x.note === undefined || str(x.note, LIMITS.note)) && (x.upd === undefined || num(x.upd));
 
 // Запись из хранилища собирается заново только из известных полей: лишнее (100 КБ «мусора»
 // в сообщении, __proto__) в базу не возвращается и пределы LIMITS не обходит
 const pickMark = (m: Mark): Mark => ({ fdi: m.fdi, status: m.status, sym: [...m.sym], text: m.text });
 function pickMsg(m: Msg): Msg {
-  const b = { id: m.id, patientId: m.patientId, from: m.from, at: m.at, ...(m.by !== undefined ? { by: m.by } : {}) };
+  const b = { id: m.id, patientId: m.patientId, from: m.from, at: m.at, ...(m.by !== undefined ? { by: m.by } : {}), ...(m.via ? { via: m.via } : {}) };
   switch (m.kind) {
     case 'text': return { ...b, kind: 'text', text: m.text };
     case 'marks': return { ...b, kind: 'marks', marks: m.marks.map(pickMark) };
@@ -202,11 +265,11 @@ function pickMsg(m: Msg): Msg {
     case 'aftercare': return { ...b, kind: 'aftercare', done: m.done, recs: m.recs, ...(m.next !== undefined ? { next: m.next } : {}) };
   }
 }
-const pickClinic = (c: Clinic): Clinic => ({ id: c.id, name: c.name, city: c.city, address: c.address, phone: c.phone, hours: c.hours, license: c.license, status: c.status, createdAt: c.createdAt });
-const pickStaff = (s: Staff): Staff => ({ id: s.id, clinicId: s.clinicId, name: s.name, phone: s.phone, spec: s.spec, doctor: s.doctor, admin: s.admin, active: s.active, createdAt: s.createdAt, templates: [...s.templates], notify: s.notify });
+const pickClinic = (c: Clinic): Clinic => ({ id: c.id, name: c.name, city: c.city, address: c.address, phone: c.phone, hours: c.hours, license: c.license, status: c.status, createdAt: c.createdAt, ...(c.wa ? { wa: { phone: c.wa.phone, at: c.wa.at } } : {}) });
+const pickStaff = (s: Staff): Staff => ({ id: s.id, clinicId: s.clinicId, name: s.name, phone: s.phone, spec: s.spec, doctor: s.doctor, admin: s.admin, active: s.active, createdAt: s.createdAt, templates: [...s.templates], notify: s.notify, ...(s.area ? { area: s.area } : {}) });
 const pickPatient = (p: Patient): Patient => ({
   id: p.id, clinicId: p.clinicId, doctorId: p.doctorId, name: p.name, phone: p.phone, code: p.code, codeAt: p.codeAt, studyUid: p.studyUid,
-  scanDate: p.scanDate, createdAt: p.createdAt, ...(p.joinedAt !== undefined ? { joinedAt: p.joinedAt } : {}), notify: p.notify,
+  scanDate: p.scanDate, createdAt: p.createdAt, ...(p.joinedAt !== undefined ? { joinedAt: p.joinedAt } : {}), notify: p.notify, ...(p.of ? { of: p.of } : {}),
   // база до напоминаний: по умолчанию — за день
   remind: oneOf(REMINDERS, p.remind) ? p.remind : 'day',
 });
@@ -216,7 +279,7 @@ export function parseDb(raw: string | null): Db | null {
   if (!raw) return null;
   let x: unknown;
   try { x = JSON.parse(raw); } catch { return null; }
-  if (!isObj(x) || x.v !== 2) return null;
+  if (!isObj(x) || x.v !== 3) return null;
   const arr = (a: unknown): unknown[] => (Array.isArray(a) ? a : []);
   const once = <T>(key: (r: T) => string) => { const seen = new Set<string>(); return (r: T) => !seen.has(key(r)) && !!seen.add(key(r)); };
 
@@ -229,6 +292,8 @@ export function parseDb(raw: string | null): Db | null {
   const patients = arr(x.patients).slice(0, LIMITS.patients).filter(validPatient).map(pickPatient)
     .filter((p) => { const d = staffById.get(p.doctorId); return clinicIds.has(p.clinicId) && !!d && d.clinicId === p.clinicId && d.doctor; })
     .filter(once((p) => p.id)).filter(once((p) => p.code));
+  // направление ведёт к первой карточке той же клиники с тем же телефоном
+  for (const p of patients) if (p.of !== undefined) { const r = patients.find((q) => q.id === p.of); if (!r || r.of !== undefined || r.clinicId !== p.clinicId || r.phone !== p.phone) delete p.of; }
   const pById = new Map(patients.map((p) => [p.id, p]));
   const sameClinic = (sid: string, p: Patient) => staffById.get(sid)?.clinicId === p.clinicId;
   const msgs = arr(x.msgs).slice(-LIMITS.msgs).filter(validMsg).map(pickMsg).filter(once((m) => m.id)).filter((m) => {
@@ -245,15 +310,23 @@ export function parseDb(raw: string | null): Db | null {
   }
   const sms: Db['sms'] = {};
   if (isObj(x.sms)) for (const [k, v] of Object.entries(x.sms).slice(-LIMITS.sms)) if (phoneOk(k) && isObj(v) && num(v.n) && num(v.since)) sms[k] = { n: v.n, since: v.since };
-  // семья: только пациенты, у которых записан именно этот телефон
-  const fam: Db['fam'] = {};
-  if (isObj(x.fam)) for (const [k, v] of Object.entries(x.fam).slice(0, LIMITS.fam)) {
+  // кабинет: только карточки, у которых записан именно этот телефон
+  const acc: Db['acc'] = {};
+  if (isObj(x.acc)) for (const [k, v] of Object.entries(x.acc).slice(0, LIMITS.acc)) {
     if (!phoneOk(k) || !Array.isArray(v)) continue;
     const list = v.filter((r): r is { pid: string; cv: number } => isObj(r) && isId(r.pid) && num(r.cv) && pById.get(r.pid)?.phone === k)
-      .filter(once((r) => r.pid)).slice(0, LIMITS.family).map((r) => ({ pid: r.pid, cv: r.cv }));
-    if (list.length) fam[k] = list;
+      .filter(once((r) => r.pid)).slice(0, LIMITS.cabinet).map((r) => ({ pid: r.pid, cv: r.cv }));
+    if (list.length) acc[k] = list;
   }
-  return { v: 2, clinics, staff, patients, msgs, read, fails, sms, fam };
+  // заявки: клиника есть, карточка (если приняли) — этой клиники и этого телефона
+  const reqs = arr(x.reqs).slice(-LIMITS.reqs).filter(validReq).filter(once((r) => r.id)).filter((r) => clinicIds.has(r.clinicId))
+    .map((r): Req => ({
+      id: r.id, clinicId: r.clinicId, phone: r.phone, name: r.name, text: r.text, at: r.at, status: r.status,
+      ...(r.doctorId && staffById.get(r.doctorId)?.clinicId === r.clinicId ? { doctorId: r.doctorId } : {}), ...(r.area ? { area: r.area } : {}),
+      ...(r.pid && pById.get(r.pid)?.clinicId === r.clinicId && pById.get(r.pid)?.phone === r.phone ? { pid: r.pid } : {}),
+      ...(r.note !== undefined ? { note: r.note } : {}), ...(r.upd !== undefined ? { upd: r.upd } : {}),
+    }));
+  return { v: 3, clinics, staff, patients, msgs, reqs, read, fails, sms, acc };
 }
 
 // ---------- Коды, телефоны, идентификаторы ----------
@@ -302,8 +375,15 @@ export interface Backend { get(k: string): string | null; set(k: string, v: stri
 export const browserBackend = (s: Storage): Backend => ({ get: (k) => s.getItem(k), set: (k, v) => s.setItem(k, v), del: (k) => s.removeItem(k) });
 
 export type LoginResult = { ok: true; patientId: string } | { ok: false; reason: 'format' | 'wrong' | 'locked'; wait?: number };
-/** Добавить члена семьи: как вход по карточке, плюс «это ваша же карточка» и «семья полная» */
-export type LinkResult = LoginResult | { ok: false; reason: 'self' | 'full' };
+/** Добавить карточку в кабинет: как вход по карточке, плюс «уже в кабинете» и «кабинет полный» */
+export type LinkResult = LoginResult | { ok: false; reason: 'already' | 'full' };
+/** Клиника в поиске: только то, что она и так показывает пациентам */
+export interface PublicClinic {
+  id: string; name: string; city: string; address: string; phone: string; hours: string;
+  areas: Area[]; doctors: DoctorCard[];
+  /** Отвечает пациентам и в WhatsApp */
+  wa: boolean;
+}
 export type StaffLookup = { ok: false; reason: 'format' } | { ok: true; phone: string; staffId: string | null };
 
 export class Store {
@@ -414,6 +494,35 @@ export class Store {
     if (last?.from === 'doctor') return { stage: 'answered' };
     return { stage: p.joinedAt ? 'joined' : 'invited' };
   }
+  private progressOf(p: Patient): Progress {
+    // лечение — от прошлых итогов приёма до следующих: чистка полгода назад не закрывает новую боль
+    const all = this.msgsOf(p.id).filter((m) => m.kind !== 'event');
+    const ends = all.flatMap((m, i) => (m.kind === 'aftercare' ? [i] : []));
+    const lastEnd = ends.at(-1) ?? -1;
+    const th = lastEnd < all.length - 1 ? all.slice(lastEnd + 1) : all.slice((ends.at(-2) ?? -1) + 1);
+    const now = this.now();
+    const visits = th.filter((m): m is Extract<Msg, { kind: 'visit' }> => m.kind === 'visit');
+    const open = visits.filter((m) => (m.status === 'proposed' || m.status === 'confirmed') && Date.parse(m.when) > now - 3_600_000)
+      .sort((x, y) => Date.parse(x.when) - Date.parse(y.when))[0];
+    const done: Record<StationKey, boolean> = {
+      scan: true, marks: th.some((m) => m.from === 'patient'), dx: th.some((m) => m.kind === 'diagnosis'),
+      visit: visits.some((m) => m.status === 'confirmed' && Date.parse(m.when) <= now - 3_600_000) && !open, after: th.some((m) => m.kind === 'aftercare'),
+    };
+    // после итогов приёма лечение позади, даже если приём записали по телефону
+    if (done.after) done.visit = !open;
+    const nowAt = open ? 3 : STATIONS.findIndex((k) => !done[k]);
+    const last = Math.max(nowAt, ...STATIONS.map((k, i) => (done[k] ? i : -1)));
+    const st = STATIONS.map((key, i) => ({ key, state: (i === nowAt ? 'now' : done[key] ? 'done' : i < last ? 'skip' : 'next') as StationState }));
+    const { stage, waitSince } = this.stageOf(p);
+    const turn: Progress['turn'] = stage === 'waiting' ? 'doctor' : open?.status === 'proposed' ? 'patient'
+      : !done.marks && !done.dx && !open ? 'patient' : open || done.after ? 'none' : 'doctor';
+    return { st, noScan: !p.studyUid, turn, ...(open ? { visit: { id: open.id, when: open.when, status: open.status } } : {}), ...(waitSince ? { waitSince } : {}) };
+  }
+  /** Маршрут лечения: пациенту — своё, сотруднику — тех, кого он видит (администратору тоже: без содержания переписки) */
+  progress(a: Actor, pid: string): Progress {
+    const p = a.t === 'patient' ? this.chatOf(a, pid).p : this.visiblePatient(a, pid).p;
+    return this.progressOf(p);
+  }
   private unreadFor(p: Patient, side: 'patient' | 'doctor') {
     const since = this.db.read[`${side}:${p.id}`] ?? 0;
     return this.msgsOf(p.id).filter((m) => (m.from !== side && m.at > since)
@@ -504,82 +613,176 @@ export class Store {
   /** Пациент вошёл впервые */
   join(a: Actor) { const { p } = this.asPatient(a); if (!p.joinedAt) { p.joinedAt = this.now(); this.trySave(); } }
 
-  // ---------- семья ----------
-  /** Действующие записи семьи телефона: у человека всё ещё этот телефон и та же карточка, клиника работает */
-  private famOf(phone: string): Patient[] {
+  // ---------- кабинет по номеру телефона ----------
+  /**
+   * Карточки кабинета, которые всё ещё действуют: у карточки всё ещё этот телефон и та же «версия»
+   * кода, клиника работает. Номер мог перейти к другому человеку — новая карточка на этот номер
+   * в кабинет не попадает сама: её добавляют кодом, заявкой или направлением.
+   */
+  private cardsOf(phone: string): Patient[] {
     const out: Patient[] = [];
-    for (const r of this.db.fam[phone] ?? []) {
+    for (const r of this.db.acc[phone] ?? []) {
       const p = this.patientById(r.pid);
       if (p && p.phone === phone && p.codeAt === r.cv && this.clinicById(p.clinicId)?.status === 'active') out.push(p);
     }
     return out;
   }
-  /**
-   * Остальные члены семьи — только если сам открытый кабинет в этой семье. Новая карточка на тот же
-   * номер (номер мог перейти к другому человеку) семью не видит, пока её не добавят кодом.
-   */
-  private relatives(p: Patient): Patient[] {
-    const all = this.famOf(p.phone);
-    return all.some((x) => x.id === p.id) ? all.filter((x) => x.id !== p.id) : [];
+  /** Положить карточку в кабинет телефона (проверки — у вызывающего) */
+  private addToCabinet(phone: string, p: Patient): 'ok' | 'full' {
+    const valid = new Set(this.cardsOf(phone).map((x) => x.id));
+    const rest = (this.db.acc[phone] ?? []).filter((x) => valid.has(x.pid) && x.pid !== p.id);
+    if (rest.length + 1 > LIMITS.cabinet || (!this.db.acc[phone] && Object.keys(this.db.acc).length >= LIMITS.acc)) return 'full';
+    this.db.acc[phone] = [...rest, { pid: p.id, cv: p.codeAt }];
+    if (!p.joinedAt) p.joinedAt = this.now();
+    return 'ok';
   }
-  /**
-   * Семья в одном кабинете: дети и родственники, у которых в клинике записан тот же телефон.
-   * Каждого добавляют кодом с его карточки — одного телефона мало (клиника могла ошибиться
-   * в цифре). Первым — тот, чей кабинет открыт. Только имя, клиника и сколько нового.
-   */
-  family(a: Actor): { id: string; name: string; clinic: string; unread: number; current: boolean }[] {
-    const { p } = this.asPatient(a);
-    const list = [p, ...this.relatives(p)];
-    return list.map((x) => ({ id: x.id, name: x.name, clinic: this.clinicById(x.clinicId)?.name ?? '', unread: this.unreadFor(x, 'patient'), current: x.id === p.id }));
+  /** Карточка в кабинете и её «версия» кода не менялась — для проверки сеанса */
+  cardOk(phone: string, pid: string, cv: number): boolean {
+    return (this.db.acc[phone] ?? []).some((r) => r.pid === pid && r.cv === cv) && this.cardsOf(phone).some((p) => p.id === pid);
   }
+  /** Версия кода карточки из кабинета (для сеанса); чужая карточка — undefined */
+  cardVersion(phone: string, pid: string): number | undefined { return this.cardsOf(phone).find((p) => p.id === pid)?.codeAt; }
   /**
-   * Добавить в кабинет члена семьи по коду с его карточки. Телефон — тот, что подтверждён при
-   * входе. Попытки считаются вместе со входом: перебирать коды через семью тоже нельзя.
+   * Добавить в кабинет карточку по коду с неё (свою из другой клиники или ребёнка). Телефон — тот,
+   * что подтверждён SMS. Попытки считаются вместе со входом: перебирать коды отсюда тоже нельзя.
    */
-  linkFamily(a: Actor, codeIn: string): LinkResult {
-    const { p } = this.asPatient(a);
-    const r = this.patientLogin(codeIn, p.phone);
+  linkCode(phone: string, codeIn: string): LinkResult {
+    if (!phoneOk(phone)) return { ok: false, reason: 'format' };
+    const r = this.patientLogin(codeIn, phone);
     if (!r.ok) return r;
-    if (r.patientId === p.id) return { ok: false, reason: 'self' };
-    const other = this.patientById(r.patientId)!;
-    const valid = new Set(this.famOf(p.phone).map((x) => x.id));
-    const rest = (this.db.fam[p.phone] ?? []).filter((x) => valid.has(x.pid) && x.pid !== p.id && x.pid !== other.id);
-    const isNew = !this.db.fam[p.phone];
-    if (rest.length + 2 > LIMITS.family || (isNew && Object.keys(this.db.fam).length >= LIMITS.fam)) return { ok: false, reason: 'full' };
-    this.db.fam[p.phone] = [{ pid: p.id, cv: p.codeAt }, ...rest, { pid: other.id, cv: other.codeAt }];
-    if (!other.joinedAt) other.joinedAt = this.now();
+    const p = this.patientById(r.patientId)!;
+    if (this.cardsOf(phone).some((x) => x.id === p.id)) return { ok: false, reason: 'already' };
+    if (this.addToCabinet(phone, p) === 'full') return { ok: false, reason: 'full' };
     this.save();
-    return { ok: true, patientId: other.id };
+    return { ok: true, patientId: p.id };
   }
-  /** Убрать из кабинета. Себя — нельзя: это ваш вход */
-  unlinkFamily(a: Actor, pid: string) {
-    const { p } = this.asPatient(a);
-    if (pid === p.id) throw new FormError('denied');
-    const list = (this.db.fam[p.phone] ?? []).filter((x) => x.pid !== pid);
-    if (list.some((x) => x.pid !== p.id)) this.db.fam[p.phone] = list; else delete this.db.fam[p.phone];
+  /** Убрать карточку из кабинета (лечение в той клинике больше не нужно здесь видеть) */
+  unlinkCard(phone: string, pid: string) {
+    const list = (this.db.acc[phone] ?? []).filter((x) => x.pid !== pid);
+    if (list.length) this.db.acc[phone] = list; else delete this.db.acc[phone];
     this.save();
   }
-  /** Перейти в кабинет члена семьи. Возвращает его «версию кода» — для сеанса */
-  switchFamily(a: Actor, pid: string): number {
-    const { p } = this.asPatient(a);
-    const to = pid === p.id ? p : this.relatives(p).find((x) => x.id === pid);
-    if (!to) throw new FormError('denied');
-    return to.codeAt;
+  private treatment(p: Patient): Treatment {
+    const d = this.staffById(p.doctorId);
+    return {
+      pid: p.id, name: p.name, clinic: { ...this.clinicById(p.clinicId)! }, stage: this.stageOf(p).stage, unread: this.unreadFor(p, 'patient'), last: this.lastOf(p),
+      progress: this.progressOf(p), ...(d ? { doctor: { id: d.id, name: d.name, spec: d.spec, ...(d.area ? { area: d.area } : {}) } } : {}),
+    };
+  }
+  /**
+   * Люди кабинета и их лечения. Человек — карточки с одним именем (клиника пишет имя по-своему,
+   * поэтому сравниваем без регистра и лишних пробелов). Первым — тот, чья карточка добавлена
+   * первой (обычно сам владелец номера); лечения — свежие сверху.
+   */
+  people(phone: string): Person[] {
+    const out = new Map<string, Person>();
+    for (const p of this.cardsOf(phone)) {
+      const key = p.name.trim().toLowerCase().replace(/\s+/g, ' ');
+      const t = this.treatment(p);
+      const r = out.get(key);
+      if (r) { r.items.push(t); r.unread += t.unread; } else out.set(key, { key, name: p.name, items: [t], unread: t.unread });
+    }
+    for (const r of out.values()) r.items.sort((x, y) => y.last - x.last);
+    return [...out.values()];
   }
 
-  /** Клиники, которые работают с Jawview, — для страницы «найти свою клинику». Только то, что клиника и так показывает пациентам */
-  clinicsPublic(): { id: string; name: string; city: string; address: string; phone: string; hours: string }[] {
-    return this.db.clinics.filter((c) => c.status === 'active')
-      .map((c) => ({ id: c.id, name: c.name, city: c.city, address: c.address, phone: c.phone, hours: c.hours }))
-      .sort((x, y) => x.city.localeCompare(y.city, 'ru') || x.name.localeCompare(y.name, 'ru'));
+  /** Клиники, которые работают с Jawview, — для поиска. Только то, что клиника и так показывает пациентам */
+  clinicsPublic(): PublicClinic[] {
+    return this.db.clinics.filter((c) => c.status === 'active').map((c) => {
+      const docs = this.db.staff.filter((x) => x.clinicId === c.id && x.active && x.doctor);
+      return {
+        id: c.id, name: c.name, city: c.city, address: c.address, phone: c.phone, hours: c.hours, wa: !!c.wa,
+        areas: AREAS.filter((ar) => docs.some((x) => x.area === ar)),
+        doctors: docs.map((x) => ({ id: x.id, name: x.name, spec: x.spec, ...(x.area ? { area: x.area } : {}) })),
+      };
+    }).sort((x, y) => x.city.localeCompare(y.city, 'ru') || x.name.localeCompare(y.name, 'ru'));
   }
 
-  // ---------- чтение ----------
+  // ---------- заявки из поиска ----------
+  /**
+   * Человек нашёл клинику сам и написал, что беспокоит. Телефон — подтверждённый SMS: заявка
+   * придёт клинике, и ответ (карточка) ляжет в кабинет этого номера. Открытых — не больше трёх.
+   */
+  requestClinic(phone: string, f: { clinicId: string; name: string; text: string; doctorId?: string; area?: string }): Req {
+    if (!phoneOk(phone)) throw new FormError('phone');
+    const c = this.clinicById(f.clinicId);
+    if (!c || c.status !== 'active') throw new FormError('clinic');
+    const name = need(f.name, LIMITS.name), text = need(f.text, LIMITS.text);
+    let doctorId: string | undefined;
+    if (f.doctorId) { const d = this.doctorIn(c.id, f.doctorId); if (!d) throw new FormError('doctor'); doctorId = d.id; }
+    const area = oneOf(AREAS, f.area) ? f.area : undefined;
+    const open = this.db.reqs.filter((r) => r.phone === phone && r.status === 'new');
+    if (open.length >= LIMITS.reqsOpen || open.some((r) => r.clinicId === c.id)) throw new FormError('request');
+    if (this.db.reqs.length >= LIMITS.reqs) {
+      const i = this.db.reqs.findIndex((r) => r.status !== 'new');
+      if (i < 0) throw new FormError('full');
+      this.db.reqs.splice(i, 1);
+    }
+    const r: Req = { id: newId(), clinicId: c.id, phone, name, text, at: this.now(), status: 'new', ...(doctorId ? { doctorId } : {}), ...(area ? { area } : {}) };
+    this.db.reqs.push(r);
+    this.save();
+    return { ...r };
+  }
+  /** Заявки этого телефона: куда, к кому, что ответили */
+  myRequests(phone: string): (Req & { clinic: string; doctor?: string })[] {
+    return this.db.reqs.filter((r) => r.phone === phone).sort((x, y) => y.at - x.at)
+      .map((r) => ({ ...r, clinic: this.clinicById(r.clinicId)?.name ?? '', ...(r.doctorId ? { doctor: this.staffById(r.doctorId)?.name ?? '' } : {}) }));
+  }
+  cancelRequest(phone: string, rid: string) {
+    const r = this.db.reqs.find((x) => x.id === rid && x.phone === phone);
+    if (!r) throw new FormError('denied');
+    if (r.status !== 'new') throw new FormError('handled');
+    r.status = 'cancelled'; r.upd = this.now();
+    this.save();
+  }
+  /** Заявки клиники: администратору — все, врачу — к нему и ни к кому конкретно */
+  requests(a: Actor): Req[] {
+    const { s } = this.asStaff(a);
+    if (!s.admin && !s.doctor) return [];
+    return this.db.reqs.filter((r) => r.clinicId === s.clinicId && r.status !== 'cancelled' && (s.admin || !r.doctorId || r.doctorId === s.id))
+      .sort((x, y) => Number(y.status === 'new') - Number(x.status === 'new') || y.at - x.at).map((r) => ({ ...r }));
+  }
+  private reqFor(a: Actor, rid: string) {
+    const { s, c } = this.asStaff(a);
+    const r = this.db.reqs.find((x) => x.id === rid && x.clinicId === s.clinicId);
+    if (!r || (!s.admin && !(s.doctor && (!r.doctorId || r.doctorId === s.id)))) throw new FormError('denied');
+    if (r.status !== 'new') throw new FormError('handled');
+    return { s, c, r };
+  }
+  /**
+   * Принять заявку: врач берёт пациента (администратор назначает любого врача). Появляется карточка
+   * без снимка, первое сообщение — слова пациента из заявки, и карточка сразу в его кабинете.
+   */
+  acceptRequest(a: Actor, rid: string, doctorId: string): Patient {
+    const { s, c, r } = this.reqFor(a, rid);
+    if (c.status !== 'active') throw new FormError('clinic');
+    const d = this.doctorIn(c.id, s.admin ? doctorId : s.id);
+    if (!d) throw new FormError('doctor');
+    if (this.db.patients.length >= LIMITS.patients) throw new FormError('full');
+    const now = this.now();
+    const p: Patient = {
+      id: newId(), clinicId: c.id, doctorId: d.id, name: r.name, phone: r.phone, code: newCode(this.db.patients.map((x) => x.code)), codeAt: now,
+      studyUid: '', scanDate: '', createdAt: now, notify: c.wa ? 'whatsapp' : 'sms', remind: 'day',
+    };
+    this.db.patients.push(p);
+    this.push({ id: newId(), patientId: p.id, from: 'patient', at: r.at, kind: 'text', text: r.text });
+    if (this.addToCabinet(r.phone, p) === 'full') { this.reload(); throw new FormError('full'); }
+    r.status = 'accepted'; r.pid = p.id; r.upd = now;
+    this.save();
+    return p;
+  }
+  declineRequest(a: Actor, rid: string, note: string) {
+    const { r } = this.reqFor(a, rid);
+    r.status = 'declined'; r.note = clip(note, LIMITS.note); r.upd = this.now();
+    this.save();
+  }
+
+    // ---------- чтение ----------
   staffMe(a: Actor): { s: Staff; c: Clinic } { return this.asStaff(a); }
   patientMe(a: Actor): { p: Patient; c: Clinic; d: DoctorCard | undefined } {
     const { p, c } = this.asPatient(a);
     const d = this.staffById(p.doctorId);
-    return { p, c, d: d && { id: d.id, name: d.name, spec: d.spec } };
+    return { p, c, d: d && { id: d.id, name: d.name, spec: d.spec, ...(d.area ? { area: d.area } : {}) } };
   }
   /**
    * Команда клиники: активные первыми. Копии, а не записи базы. Быстрые ответы — личное дело
@@ -714,7 +917,7 @@ export class Store {
     };
     const staff: Staff = {
       id: newId(), clinicId: clinic.id, name: need(f.me.name, LIMITS.name), phone, spec: clip(f.me.spec, LIMITS.spec),
-      doctor: !!f.me.doctor, admin: true, active: true, createdAt: now, templates: [], notify: 'sms',
+      doctor: !!f.me.doctor, admin: true, active: true, createdAt: now, templates: [], notify: 'sms', ...(f.me.doctor && oneOf(AREAS, f.me.area) ? { area: f.me.area } : {}),
     };
     this.db.clinics.push(clinic);
     this.db.staff.push(staff);
@@ -742,7 +945,7 @@ export class Store {
     if (this.phoneTaken(phone)) throw new FormError('phoneTaken');
     const x: Staff = {
       id: newId(), clinicId: s.clinicId, name, phone, spec: clip(f.spec, LIMITS.spec), doctor: !!f.doctor, admin: !!f.admin,
-      active: true, createdAt: this.now(), templates: [], notify: 'sms',
+      active: true, createdAt: this.now(), templates: [], notify: 'sms', ...(f.doctor && oneOf(AREAS, f.area) ? { area: f.area } : {}),
     };
     this.db.staff.push(x);
     this.save();
@@ -761,6 +964,7 @@ export class Store {
     if (x.doctor && !f.doctor && this.hasPatients(x.id)) throw new FormError('hasPatients');
     if (this.phoneTaken(phone, x.id)) throw new FormError('phoneTaken');
     Object.assign(x, { name, phone, spec: clip(f.spec, LIMITS.spec), doctor: !!f.doctor, admin: !!f.admin });
+    if (f.area !== undefined) { if (f.doctor && oneOf(AREAS, f.area)) x.area = f.area; else delete x.area; }
     this.save();
   }
   setStaffActive(a: Actor, sid: string, on: boolean) {
@@ -791,6 +995,65 @@ export class Store {
     // пациент видит, что у него новый врач; врач — с какого момента пациент его
     this.push({ id: newId(), patientId: p.id, from: 'doctor', by: by.id, at: this.now(), kind: 'event', event: 'reassigned', to: to.id });
   }
+  /**
+   * Направить пациента к другому врачу клиники (терапевт — к хирургу): появляется второе лечение
+   * со своей перепиской. Снимок тот же. Кабинеты, где уже есть эта карточка, получают и новую:
+   * человек их уже подтвердил, а клиника сама решила, кто его лечит.
+   */
+  refer(a: Actor, pid: string, doctorId: string): Patient {
+    const { s, p } = this.visiblePatient(a, pid);
+    if (!s.admin && p.doctorId !== s.id) throw new FormError('denied');
+    const d = this.doctorIn(p.clinicId, doctorId);
+    const root = p.of ?? p.id;
+    const line = this.db.patients.filter((x) => x.id === root || x.of === root);
+    if (!d || line.some((x) => x.doctorId === d.id)) throw new FormError('doctor');
+    if (this.db.patients.length >= LIMITS.patients) throw new FormError('full');
+    const now = this.now();
+    const q: Patient = {
+      id: newId(), clinicId: p.clinicId, doctorId: d.id, name: p.name, phone: p.phone, code: newCode(this.db.patients.map((x) => x.code)), codeAt: now,
+      studyUid: p.studyUid, scanDate: p.scanDate, createdAt: now, notify: p.notify, remind: p.remind, of: root, ...(p.joinedAt ? { joinedAt: now } : {}),
+    };
+    this.db.patients.push(q);
+    this.push({ id: newId(), patientId: p.id, from: 'doctor', by: s.id, at: now, kind: 'event', event: 'referred', to: d.id });
+    this.push({ id: newId(), patientId: q.id, from: 'doctor', by: s.id, at: now, kind: 'event', event: 'referred', to: d.id });
+    for (const [phone, list] of Object.entries(this.db.acc)) if (phone === p.phone && list.some((r) => r.pid === p.id)) this.addToCabinet(phone, q);
+    this.save();
+    return q;
+  }
+  /** Лечения этого же человека в клинике (первая карточка и направления) — врачу, который видит пациента */
+  line(a: Actor, pid: string): { id: string; doctor?: DoctorCard }[] {
+    const { s, p } = this.visiblePatient(a, pid);
+    const root = p.of ?? p.id;
+    return this.db.patients.filter((x) => (x.id === root || x.of === root) && x.clinicId === s.clinicId).map((x) => {
+      const d = this.staffById(x.doctorId);
+      return { id: x.id, ...(d ? { doctor: { id: d.id, name: d.name, spec: d.spec, ...(d.area ? { area: d.area } : {}) } } : {}) };
+    });
+  }
+
+  // ---------- WhatsApp клиники (прототип) ----------
+  /** Подключить WhatsApp клиники. Прототип: без Meta, только номер; настоящее подключение — через сервер */
+  connectWhatsApp(a: Actor, phoneIn: string) {
+    const { c } = this.admin(a);
+    if (c.status !== 'active') throw new FormError('clinic');
+    c.wa = { phone: phoneOf(phoneIn), at: this.now() };
+    this.save();
+  }
+  disconnectWhatsApp(a: Actor) { const { c } = this.admin(a); delete c.wa; this.save(); }
+  /**
+   * Пациент ответил в WhatsApp клиники (прототип: так отвечал бы сервер на сообщение от Meta).
+   * Сообщение ложится в самую свежую переписку этого номера в клинике. Нет WhatsApp или такого
+   * пациента — ничего не происходит (null).
+   */
+  waInbound(clinicId: string, phoneIn: string, textIn: string): string | null {
+    const c = this.clinicById(clinicId), phone = normPhone(String(phoneIn ?? '')), text = clip(textIn, LIMITS.text);
+    if (!c?.wa || !phone || !text) return null;
+    const p = this.db.patients.filter((x) => x.clinicId === c.id && x.phone === phone).sort((x, y) => this.lastOf(y) - this.lastOf(x))[0];
+    if (!p) return null;
+    this.push({ id: newId(), patientId: p.id, from: 'patient', at: this.now(), kind: 'text', text, via: 'wa' });
+    this.save();
+    return p.id;
+  }
+
   /** Занести пациента после КЛКТ. Врач без прав администратора заносит пациента только к себе */
   addPatient(a: Actor, f: PatientForm): Patient {
     const { s, c } = this.asStaff(a);
@@ -801,11 +1064,13 @@ export class Store {
     const doctorId = s.admin ? f.doctorId : s.id;
     const d = this.doctorIn(c.id, doctorId);
     if (!d) throw new FormError('doctor');
-    const scanDate = dateOk(f.scanDate) ? f.scanDate : localDate(this.now());
     // по номеру исследования отметки пациента ложатся на снимок у врача: два пациента с одним
     // номером увидели бы отметки друг друга
+    // снимка может и не быть (челюстно-лицевой хирург, консультация): тогда номер пустой
     const studyUid = clip(f.studyUid, 128);
-    if (!STUDY_RE.test(studyUid) || this.db.patients.some((x) => x.clinicId === c.id && x.studyUid === studyUid)) throw new FormError('study');
+    if (studyUid && (!STUDY_RE.test(studyUid) || this.db.patients.some((x) => x.clinicId === c.id && x.studyUid === studyUid))) throw new FormError('study');
+    // день снимка: указанный, иначе сегодня; без снимка — пусто
+    const scanDate = dateOk(f.scanDate) ? f.scanDate : studyUid ? localDate(this.now()) : '';
     const now = this.now();
     const p: Patient = {
       id: newId(), clinicId: c.id, doctorId: d.id, name, phone, code: newCode(this.db.patients.map((x) => x.code)), codeAt: now,
@@ -906,6 +1171,8 @@ export class Store {
         m = { ...base, from: 'doctor', by, kind: 'aftercare', done, recs, ...(next ? { next } : {}) };
       } else throw new FormError('denied');
     }
+    // клиника подключила WhatsApp, пациент выбрал его — сообщение врача уходит и туда
+    if (c.side === 'doctor' && this.clinicById(c.p.clinicId)?.wa && c.p.notify === 'whatsapp') m.via = 'wa';
     if (!validMsg(m)) { this.reload(); throw new FormError('message'); }
     this.push(m);
     this.db.read[`${c.side}:${pid}`] = now;
@@ -948,9 +1215,9 @@ export class Store {
 
 export interface RegForm {
   name: string; city: string; address: string; phone: string; hours: string; license: string;
-  me: { name: string; phone: string; spec: string; doctor: boolean };
+  me: { name: string; phone: string; spec: string; doctor: boolean; area?: string };
 }
-export interface StaffForm { name: string; phone: string; spec: string; doctor: boolean; admin: boolean }
+export interface StaffForm { name: string; phone: string; spec: string; doctor: boolean; admin: boolean; area?: string }
 export interface PatientForm { name: string; phone: string; doctorId: string; scanDate: string; studyUid: string }
 
 /**
@@ -985,9 +1252,12 @@ export const DEMO = {
     { id: 'demo-p-4', code: 'JV-R2XK-7PWD', phone: '+996700000004' },
     { id: 'demo-p-2', code: 'JV-H4PD-2RWE', phone: '+996700000002' },
   ],
-  /** Дочь Бакыта: тот же телефон, своя карточка; в семейном кабинете Бакыта уже есть */
+  /** Дочь Бакыта: тот же телефон, своя карточка; в кабинете Бакыта уже есть */
   child: { id: 'demo-p-6', code: 'JV-A6KW-3MDP', phone: '+996700000001' },
+  /** Второе лечение Бакыта: Айбек направил его к хирургу Нурие */
+  referral: { id: 'demo-p-7', code: 'JV-N7QD-4KHB', phone: '+996700000001' },
 } as const;
+export const DEMO_CLINIC_MAXFAC = 'demo-clinic-4';
 
 export function seed(now: number): Db {
   const h = 3_600_000;
@@ -995,7 +1265,7 @@ export function seed(now: number): Db {
   const at = (days: number, hh: number, mm: number) => `${localDate(now + days * DAY)}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   const clinics: Clinic[] = [{
     id: DEMO_CLINIC, name: 'Демо-стоматология «Тиш»', city: 'Бишкек', address: 'ул. Примерная, 1', phone: '+996700000100',
-    hours: 'Пн–Сб, 9:00–19:00', license: 'DEMO-0001', status: 'active', createdAt: now - 90 * DAY,
+    hours: 'Пн–Сб, 9:00–19:00', license: 'DEMO-0001', status: 'active', createdAt: now - 90 * DAY, wa: { phone: '+996700000100', at: now - 30 * DAY },
   }, {
     // ещё две выдуманные клиники — чтобы на странице «найти свою клинику» было что искать
     id: 'demo-clinic-2', name: 'Демо-клиника «Ак-Тиш»', city: 'Ош', address: 'ул. Примерная, 2', phone: '+996700000200',
@@ -1003,21 +1273,30 @@ export function seed(now: number): Db {
   }, {
     id: 'demo-clinic-3', name: 'Детская демо-стоматология «Тишик»', city: 'Каракол', address: 'ул. Примерная, 3', phone: '+996700000300',
     hours: 'Пн–Сб, 9:00–17:00', license: 'DEMO-0003', status: 'active', createdAt: now - 45 * DAY,
+  }, {
+    // не стоматология: у пациента бывают и другие врачи челюсти и лица
+    id: DEMO_CLINIC_MAXFAC, name: 'Демо-центр челюстно-лицевой хирургии «Жаак»', city: 'Бишкек', address: 'ул. Примерная, 4', phone: '+996700000400',
+    hours: 'Пн–Пт, 9:00–18:00', license: 'DEMO-0004', status: 'active', createdAt: now - 30 * DAY,
   }];
-  const S = (id: string, name: string, phone: string, spec: string, doctor: boolean, admin: boolean, ago: number, templates: string[] = []): Staff =>
-    ({ id, clinicId: DEMO_CLINIC, name, phone, spec, doctor, admin, active: true, createdAt: now - ago * DAY, templates, notify: 'sms' });
+  const S = (id: string, name: string, phone: string, spec: string, doctor: boolean, admin: boolean, ago: number, templates: string[] = [], area?: Area, clinicId = DEMO_CLINIC): Staff =>
+    ({ id, clinicId, name, phone, spec, doctor, admin, active: true, createdAt: now - ago * DAY, templates, notify: 'sms', ...(area ? { area } : {}) });
   const staff: Staff[] = [
     S(DEMO.staff.aibek, 'Айбек Токтогулов', DEMO.staffPhones.aibek, 'стоматолог-терапевт', true, true, 90,
-      ['Здравствуйте! Посмотрел ваш снимок.', 'Приходите на осмотр — подберём удобное время.', 'До визита не жуйте на этой стороне.']),
+      ['Здравствуйте! Посмотрел ваш снимок.', 'Приходите на осмотр — подберём удобное время.', 'До визита не жуйте на этой стороне.'], 'therapist'),
     S(DEMO.staff.nuriya, 'Нурия Абдыкадырова', DEMO.staffPhones.nuriya, 'хирург-имплантолог', true, false, 80,
-      ['Здравствуйте! Посмотрела ваш снимок.', 'После удаления: холод к щеке по 15 минут, сутки не полоскать.']),
+      ['Здравствуйте! Посмотрела ваш снимок.', 'После удаления: холод к щеке по 15 минут, сутки не полоскать.'], 'surgeon'),
     S(DEMO.staff.gulnara, 'Гульнара Осмонова', DEMO.staffPhones.gulnara, '', false, true, 85),
+    S('demo-dr-3', 'Азамат Жээнбеков', '+996700000021', 'ортодонт', true, true, 60, [], 'ortho', 'demo-clinic-2'),
+    S('demo-dr-4', 'Айгерим Касымова', '+996700000031', 'детский стоматолог', true, true, 45, [], 'kids', 'demo-clinic-3'),
+    S('demo-dr-5', 'Улан Мырзаев', '+996700000041', 'челюстно-лицевой хирург', true, true, 30, [], 'maxfac', DEMO_CLINIC_MAXFAC),
   ];
   // since — с каких пор человек лечится в клинике (по умолчанию — со дня снимка)
   const P = (id: string, name: string, phone: string, code: string, doctorId: string, ago: number, joinedHoursAgo?: number, since = ago): Patient => ({
     id, clinicId: DEMO_CLINIC, doctorId, name, phone, code, codeAt: now - ago * DAY, studyUid: id === 'demo-p-1' ? DEMO_STUDY : `demo-study-${id}`,
     scanDate: date(ago), createdAt: now - since * DAY, ...(joinedHoursAgo !== undefined ? { joinedAt: now - joinedHoursAgo * h } : {}), notify: 'sms', remind: 'day',
   });
+  /** Когда Айбек направил Бакыта к хирургу (часов назад) */
+  const REF_H = 95.3;
   const patients: Patient[] = [
     P('demo-p-1', 'Бакыт Иванов', '+996700000001', 'JV-7K3M-Q9XA', DEMO.staff.aibek, 6, 120, 220),
     P('demo-p-2', 'Айгуль Маматова', '+996700000002', 'JV-H4PD-2RWE', DEMO.staff.nuriya, 2, 20),
@@ -1025,7 +1304,10 @@ export function seed(now: number): Db {
     P('demo-p-4', 'Мээрим Асанова', '+996700000004', 'JV-R2XK-7PWD', DEMO.staff.aibek, 9, 50),
     P('demo-p-5', 'Тимур Бекмуратов', '+996700000005', 'JV-T6BN-4QHS', DEMO.staff.nuriya, 14, 30),
     P(DEMO.child.id, 'Алия Иванова', DEMO.child.phone, DEMO.child.code, DEMO.staff.aibek, 26, 620),
+    // Бакыта Айбек направил к хирургу Нурие: второе лечение с той же карточкой снимка
+    { ...P(DEMO.referral.id, 'Бакыт Иванов', '+996700000001', DEMO.referral.code, DEMO.staff.nuriya, REF_H / 24, REF_H), studyUid: DEMO_STUDY, scanDate: date(6), of: 'demo-p-1' },
   ];
+  patients[0].notify = 'whatsapp';
   const M = (pid: string, from: 'patient' | 'doctor', hoursAgo: number, body: Record<string, unknown>) =>
     ({ id: newId(), patientId: pid, from, at: now - hoursAgo * h, ...(from === 'doctor' ? { by: patients.find((p) => p.id === pid)!.doctorId } : {}), ...body }) as Msg;
   const msgs: Msg[] = [
@@ -1034,9 +1316,16 @@ export function seed(now: number): Db {
     M('demo-p-1', 'doctor', 205 * 24 - 2, { kind: 'aftercare', done: 'Профессиональная чистка: сняли зубной камень и налёт, отполировали.', recs: 'Чистить зубы дважды в день по две минуты, вечером — зубная нить. Сутки без кофе и чая.' }),
     M('demo-p-1', 'patient', 118, { kind: 'marks', marks: [{ fdi: 36, status: 'pain', sym: ['cold', 'bite'], text: 'Болит третий день, особенно от холодного' }, { fdi: 47, status: 'question', sym: [], text: '' }] }),
     M('demo-p-1', 'patient', 117.9, { kind: 'text', text: 'Здравствуйте! Отметил, где болит. Это срочно?' }),
-    M('demo-p-1', 'doctor', 96, { kind: 'text', text: 'Здравствуйте, Бакыт. Посмотрел снимок: в 36-м глубокий кариес, нерв пока не задет. 47-й в порядке.' }),
-    M('demo-p-1', 'doctor', 95.9, { kind: 'diagnosis', teeth: [36], dx: 'caries', plan: 'Лечение кариеса и пломба, один визит ~1 час. До визита не жевать на этой стороне.', urgency: 'soon' }),
-    M('demo-p-1', 'doctor', 95.8, { kind: 'visit', when: at(2, 10, 30), status: 'confirmed', note: '', upd: now - 91 * h, updBy: 'patient' }),
+    M('demo-p-1', 'doctor', 96, { kind: 'text', text: 'Здравствуйте, Бакыт. Посмотрел снимок: в 36-м глубокий кариес, нерв пока не задет. 47-й в порядке.', via: 'wa' }),
+    M('demo-p-1', 'doctor', 95.9, { kind: 'diagnosis', teeth: [36], dx: 'caries', plan: 'Лечение кариеса и пломба, один визит ~1 час. До визита не жевать на этой стороне.', urgency: 'soon', via: 'wa' }),
+    M('demo-p-1', 'doctor', 95.8, { kind: 'visit', when: at(2, 10, 30), status: 'confirmed', note: '', upd: now - 91 * h, updBy: 'patient', via: 'wa' }),
+    M('demo-p-1', 'patient', 95.5, { kind: 'text', text: 'Спасибо, приду. А нижнюю восьмёрку справа тоже надо смотреть?', via: 'wa' }),
+    M('demo-p-1', 'doctor', 95.4, { kind: 'text', text: 'Да, 48-й лучше показать хирургу. Направил вас к Нурие Абдыкадыровой — она напишет здесь же.', via: 'wa' }),
+    M('demo-p-1', 'doctor', REF_H, { kind: 'event', event: 'referred', to: DEMO.staff.nuriya }),
+    M(DEMO.referral.id, 'doctor', REF_H, { kind: 'event', event: 'referred', to: DEMO.staff.nuriya, by: DEMO.staff.aibek }),
+    M(DEMO.referral.id, 'doctor', 70, { kind: 'diagnosis', teeth: [48], dx: 'impacted', plan: 'Зуб мудрости 48 лежит боком и давит на 47-й. Удалить под местной анестезией, около 40 минут.', urgency: 'planned' }),
+    M(DEMO.referral.id, 'doctor', 69.9, { kind: 'visit', when: at(5, 12, 0), status: 'proposed', note: '' }),
+    M(DEMO.referral.id, 'patient', 20, { kind: 'text', text: 'Здравствуйте! Это больно? И сколько дней потом не работать?' }),
     M('demo-p-2', 'patient', 3, { kind: 'marks', marks: [{ fdi: 38, status: 'pain', sym: ['gum', 'ache'], text: 'Десна опухла за зубом мудрости' }] }),
     M('demo-p-2', 'patient', 2.9, { kind: 'text', text: 'Добрый день. Нужно ли удалять восьмёрку?' }),
     M('demo-p-4', 'patient', 48, { kind: 'marks', marks: [{ fdi: 11, status: 'question', sym: [], text: 'Откололся кусочек эмали' }] }),
@@ -1049,12 +1338,23 @@ export function seed(now: number): Db {
     M(DEMO.child.id, 'doctor', 18 * 24 - 3, { kind: 'aftercare', done: 'Запечатали бороздки на 46-м и 36-м, покрыли зубы фтор-лаком.', recs: 'Два часа не есть, сегодня не чистить зубы. Дальше — щётка дважды в день, сладкое — только после еды.', next: localDate(now + 160 * DAY) }),
   ];
   return {
-    v: 2, clinics, staff, patients, msgs,
+    v: 3, clinics, staff, patients, msgs,
+    reqs: [
+      { id: 'demo-req-1', clinicId: DEMO_CLINIC, phone: '+996700000009', name: 'Нурлан Абдыкадыров', area: 'surgeon', status: 'new', at: now - 2 * h,
+        text: 'Болит зуб мудрости внизу справа, щека опухла. Можно сегодня или завтра?' },
+      { id: 'demo-req-2', clinicId: DEMO_CLINIC_MAXFAC, phone: '+996700000001', name: 'Бакыт Иванов', area: 'maxfac', status: 'new', at: now - 30 * h,
+        text: 'Щёлкает челюсть справа, когда жую или широко открываю рот. Посоветовал мой стоматолог.' },
+    ],
     read: {
       'patient:demo-p-1': now - 90 * h, 'doctor:demo-p-1': now - 90 * h, 'doctor:demo-p-4': now - 47 * h, 'patient:demo-p-4': now - 40 * h,
       'patient:demo-p-6': now - 17 * 24 * h, 'doctor:demo-p-6': now - 17 * 24 * h,
     },
     fails: {}, sms: {},
-    fam: { [DEMO.child.phone]: [{ pid: 'demo-p-1', cv: now - 6 * DAY }, { pid: DEMO.child.id, cv: now - 26 * DAY }] },
+    acc: {
+      '+996700000001': [{ pid: 'demo-p-1', cv: now - 6 * DAY }, { pid: DEMO.referral.id, cv: now - REF_H * h }, { pid: DEMO.child.id, cv: now - 26 * DAY }],
+      '+996700000004': [{ pid: 'demo-p-4', cv: now - 9 * DAY }],
+      '+996700000002': [{ pid: 'demo-p-2', cv: now - 2 * DAY }],
+      '+996700000005': [{ pid: 'demo-p-5', cv: now - 14 * DAY }],
+    },
   };
 }

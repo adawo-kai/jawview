@@ -147,7 +147,7 @@ function msgEntry(a: Actor, m: Msg, prev: Msg | undefined, now: number): Node {
     case 'diagnosis': return entry('dx', t('pt.fe.dx', { n: doc() }), m.at, [dxCard(m)], { id: m.id });
     case 'visit': return entry('visit', t(m.status === 'proposed' ? 'pt.fe.offer' : 'pt.fe.visit'), m.at, [ticket(a, m, now)], { id: m.id });
     case 'aftercare': return entry('after', t('pt.fe.after', { n: doc() }), m.at, [afterCard(m)], { id: m.id });
-    case 'event': return h('p', { class: 'fd-ev' }, icon('swap'), t('pl.ev.toYou', { name: L(store.person(a, m.to)?.name ?? '') }));
+    case 'event': return h('p', { class: 'fd-ev' }, icon('swap'), t(m.event === 'referred' ? 'pl.ev.ref' : 'pl.ev.toYou', { name: L(store.person(a, m.to)?.name ?? '') }));
   }
 }
 
