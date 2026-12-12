@@ -197,6 +197,7 @@ await check('платформа: чужое не достаётся следую
   await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
   // пациент набрал текст и вышел — следующий в этой вкладке его не видит
   await patientLogin(page, 'JV-7K3M-Q9XA', '0700 000 001');
+  await page.click('[data-k=marks-open]');
   await tooth(page, 21, '.marks-ed').click();
   await page.goto(`${PT}#/chat`);
   await page.fill('#c-text', 'Секрет Бакыта');
@@ -261,6 +262,35 @@ await check('платформа: регистрация клиники — ан�
   await noInjection(page);
 });
 
+await check('кабинет: семья — дочь в один нажим, черновик папы ей не достаётся, чужую карточку не добавить', async (page, ctx) => {
+  const errs = [];
+  watch(errs)(page);
+  await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
+  await patientLogin(page, 'JV-7K3M-Q9XA', '0700 000 001');
+  await page.fill('#c-text', 'Черновик Бакыта');
+  await page.click('[data-k=who]');
+  await page.click('[data-k=fam-demo-p-6]');
+  await page.waitForFunction(() => /Алия/.test(document.querySelector('h1')?.textContent ?? ''));
+  if (await page.locator('#c-text').inputValue()) throw new Error('черновик папы виден в кабинете дочери');
+  if (!(await page.locator('.card-after').count())) throw new Error('нет рекомендаций после приёма');
+  await page.goto(`${PT}#/docs`);
+  await page.locator('[data-k^=doc-a-]').first().click();
+  await page.waitForSelector('.doc-dlg [data-k^=pr-]');
+  await page.keyboard.press('Escape');
+  // карточка Мээрим (другой телефон) в семью не добавляется
+  await page.goto(`${PT}#/profile`);
+  await page.click('[data-k=fam-add2]');
+  await page.fill('#f-code', 'JV-R2XK-7PWD');
+  await page.click('#f-submit');
+  await page.waitForSelector('#f-err:not([hidden])');
+  await page.keyboard.press('Escape');
+  if ((await page.locator('.fam-r').count()) !== 2) throw new Error('в семье не два человека');
+  // назад к папе — его черновика больше нет, это нормально: переход стирает черновики
+  await page.click('[data-k^=fam-go-demo-p-1]');
+  await page.waitForFunction(() => /Бакыт/.test(document.querySelector('h1')?.textContent ?? ''));
+  if (errs.length) throw new Error(errs.join(' | '));
+});
+
 await check('платформа на трёх языках: в английском нет ни слова по-русски, черновик переживает смену языка', async (page, ctx) => {
   await ctx.addInitScript(() => { if (!sessionStorage.getItem('lang-set')) { localStorage.setItem('tish:lang', 'en'); sessionStorage.setItem('lang-set', '1'); } });
   const CYR = /[А-Яа-яЁёӨөҮүҢң]/;
@@ -277,12 +307,12 @@ await check('платформа на трёх языках: в английск�
   }, [CYR.source, where]);
   const fails = [];
   const look = async (url, sel) => { await page.goto(url); await page.waitForSelector(sel); await page.waitForTimeout(150); const b = await leftovers(url.replace(BASE, '')); if (b) fails.push(b); };
-  await look(`${BASE}/platform.html`, '.door');
+  await look(`${BASE}/patients.html`, '.ps-clinic');
   await look(`${PT}#/login`, '#l-code');
   await look(`${ST}#/login`, '#a-phone');
   await look(`${ST}#/register`, '#r-name');
   await patientLogin(page, 'JV-7K3M-Q9XA', '0700 000 001');
-  for (const r of ['#/', '#/chat', '#/profile']) await look(`${PT}${r}`, 'h1');
+  for (const r of ['#/', '#/chat', '#/visits', '#/docs', '#/profile']) await look(`${PT}${r}`, 'h1');
   await staffLogin(page, '0700 000 011');
   for (const r of ['#/', '#/patients', '#/inbox/demo-p-1', '#/p/demo-p-1', '#/visits', '#/team', '#/clinic', '#/me']) await look(`${ST}${r}`, '#app h1, #app h2');
   if (fails.length) throw new Error('по-русски осталось — ' + fails.join(' ;; '));
@@ -296,13 +326,27 @@ await check('платформа на трёх языках: в английск�
   if (!/Jawview/.test(await page.title())) throw new Error('заголовок вкладки пропал');
 });
 
-await check('платформа: входы с сайта, страница прототипа, манифест приложения клиники', async (page) => {
+await check('платформа: входы с сайта, сайт для пациентов, манифест приложения клиники', async (page) => {
   await page.goto(`${BASE}/`);
   if (await page.locator('.hd-login').getAttribute('href') !== './account.html') throw new Error('на лендинге нет входа в кабинет');
+  // сайт для пациентов: найти клинику по городу и по названию, войти
+  await page.goto(`${BASE}/patients.html`);
+  await page.waitForSelector('.ps-clinic');
+  const all = await page.locator('.ps-clinic').count();
+  if (all < 3) throw new Error('клиник на сайте меньше трёх: ' + all);
+  if (await page.locator('a.ps-call[href^="tel:+996"]').count() !== all) throw new Error('не у всех клиник есть телефон');
+  await page.locator('#cities .chipb', { hasText: /Ош|Osh/ }).click();
+  if (await page.locator('.ps-clinic').count() !== 1) throw new Error('фильтр по городу не сработал');
+  await page.locator('#cities .chipb').first().click();
+  await page.fill('#q', 'тишик');
+  if (await page.locator('.ps-clinic').count() !== 1) throw new Error('поиск по названию не сработал');
+  await page.fill('#q', 'нет такой клиники');
+  if (await page.locator('.ps-clinic').count() !== 0 || !(await page.locator('#count').textContent()).trim()) throw new Error('пустой поиск без подсказки');
+  if (await page.locator('.ps-login').getAttribute('href') !== './account.html') throw new Error('вход с сайта для пациентов ведёт не туда');
   await page.goto(`${BASE}/clinics.html`);
   if (await page.locator('.hd-login').getAttribute('href') !== './app/') throw new Error('на странице клиник нет входа в приложение');
   await page.click('#link a.btn');
-  await page.waitForSelector('.door');
+  await page.waitForSelector('#demo .door');
   if ((await page.locator('.door a.btn').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).join() !== './account.html,./app/') throw new Error('двери прототипа ведут не туда');
   await page.goto(ST);
   const href = await page.locator('link[rel=manifest]').getAttribute('href');
@@ -311,7 +355,7 @@ await check('платформа: входы с сайта, страница пр
   await page.goto(PT);
   if (await page.locator('link[rel=manifest]').count()) throw new Error('кабинет пациента предлагает поставить просмотрщик');
   // сброс демо: всё возвращается к началу, входы закрыты
-  await page.goto(`${BASE}/platform.html`);
+  await page.goto(`${BASE}/patients.html#demo`);
   await page.evaluate(() => localStorage.setItem('jv:staff:session', '{"sid":"x","at":1,"seen":1}'));
   await page.click('#reset');
   await page.locator('.dlg .btn-danger').click();
@@ -323,12 +367,12 @@ await check('платформа на телефоне (390 px): ни одной 
   await page.setViewportSize({ width: 390, height: 844 });
   const fails = [];
   const look = async (url, sel) => { await page.goto(url); await page.waitForSelector(sel); await page.waitForTimeout(200); try { await noOverflow(page); } catch (e) { fails.push(`${url.replace(BASE, '')}: ${e.message}`); } };
-  await look(`${BASE}/platform.html`, '.door');
+  await look(`${BASE}/patients.html`, '.ps-clinic');
   await look(`${PT}#/login`, '#l-code');
   await look(`${ST}#/login`, '#a-phone');
   await look(`${ST}#/register`, '#r-name');
   await patientLogin(page, 'JV-R2XK-7PWD', '0700 000 004');
-  for (const r of ['#/', '#/chat', '#/profile']) await look(`${PT}${r}`, 'h1');
+  for (const r of ['#/', '#/chat', '#/visits', '#/docs', '#/profile']) await look(`${PT}${r}`, 'h1');
   await staffLogin(page, '0700 000 011');
   for (const r of ['#/', '#/patients', '#/inbox', '#/inbox/demo-p-4', '#/p/demo-p-1', '#/visits', '#/team', '#/clinic', '#/me', '#/more']) await look(`${ST}${r}`, '#app h1:visible, #app h2:visible');
   if (fails.length) throw new Error(fails.join(' ;; '));

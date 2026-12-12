@@ -9,7 +9,7 @@ import { CITY_COUNT, PL_ENTRIES, SEED_KEYS, cities, registerPlatformStrings, see
 import { PT_ENTRIES, registerPatientStrings } from '../src/patient/strings';
 import { ST_ENTRIES, registerStaffStrings } from '../src/staff/strings';
 import {
-  DIAGNOSES, MARK_STATUSES, PATIENT_NOTIFY, STAFF_NOTIFY, STAGES, SYMPTOMS, URGENCIES, VISIT_STATUSES, seed,
+  DIAGNOSES, MARK_STATUSES, PATIENT_NOTIFY, REMINDERS, STAFF_NOTIFY, STAGES, SYMPTOMS, URGENCIES, VISIT_STATUSES, seed,
 } from '../src/platform/store';
 
 registerPlatformStrings();
@@ -29,12 +29,14 @@ describe('платформа: словарь', () => {
       ...DIAGNOSES.map((d) => `pl.dx.${d}`), ...URGENCIES.map((u) => `pl.urg.${u}`),
       ...STAGES.map((s) => `pl.stage.${s}`), ...VISIT_STATUSES.map((s) => `pl.vs.${s}`),
       ...['seed.p1', 'seed.p2', 'seed.p4', 'seed.dr1', 'seed.dr2', 'seed.adm'].map((k) => `pl.${k}`),
-      ...['login', 'home', 'chat', 'profile'].map((r) => `pt.title.${r}`),
+      ...['login', 'home', 'visits', 'docs', 'profile'].map((r) => `pt.title.${r}`),
+      ...REMINDERS.flatMap((r) => [`pt.remind.${r}`, `pt.remind.${r}H`]), 'pt.now.remind.day', 'pt.now.remind.hours',
+      ...PATIENT_NOTIFY.filter((n) => n !== 'none').map((n) => `pt.now.wait.${n}`),
       ...['urgent', 'cost', 'move'].map((q) => `pt.q.${q}`),
       ...PATIENT_NOTIFY.flatMap((n) => [`pt.notify.${n}`, `pt.notify.${n}H`]),
       ...STAFF_NOTIFY.flatMap((n) => [`st.notify.${n}`, `st.notify.${n}H`]),
       ...['idle', 'max', 'off', 'bye', 'other'].map((o) => `st.out.${o}`),
-      ...['text', 'dx', 'visit'].map((m) => `st.conv.m.${m}`),
+      ...['text', 'dx', 'visit', 'after'].map((m) => `st.conv.m.${m}`),
       ...MARK_STATUSES.map((s) => `ts.${s}`), ...SYMPTOMS.map((s) => `sym.${s}`),
       ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `fdiN.${n}`), ...[1, 2, 3, 4].map((q) => `tn.where.${q}`),
     ];

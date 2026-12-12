@@ -1,5 +1,5 @@
 /* Jawview: общие детали кабинета пациента (account.html), приложения клиники (app/) и
-   страницы прототипа (platform.html). Шрифты и янтарь — те же, что на сайте и в просмотрщике.
+   сайта для пациентов (patients.html). Шрифты и янтарь — те же, что на сайте и в просмотрщике.
    Рабочие поверхности светлые, «бумажные»; тёмная «ночь» — там, где живёт снимок и бренд. */
 
 .jv {
@@ -269,7 +269,7 @@
 .msg.cont { margin-top: 0; }
 .msg.mine { align-self: flex-end; justify-items: end; }
 .msg.theirs { align-self: flex-start; }
-.msg.k-marks, .msg.k-diagnosis, .msg.k-visit { max-width: min(92%, 520px); width: 100%; }
+.msg.k-marks, .msg.k-diagnosis, .msg.k-visit, .msg.k-aftercare { max-width: min(92%, 520px); width: 100%; }
 .msg.mine.k-marks, .msg.mine.k-diagnosis, .msg.mine.k-visit { justify-items: stretch; }
 .msg-h { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--ink-3); padding-inline: 4px; }
 .msg-who { font-weight: 650; color: var(--ink-2); }
@@ -288,6 +288,15 @@
 .dx-plan { background: var(--surface-2); border-radius: 6px; padding: 10px 12px; display: grid; gap: 4px; }
 .dx-plan p:last-child { white-space: pre-wrap; }
 .card-marks { display: grid; gap: 4px; }
+
+/* итоги приёма: что сделали — обычным текстом, что делать дома — выделено, следующий осмотр — строкой */
+.card-after { border-left: 4px solid #2f9e66; display: grid; gap: 10px; }
+.af-part { display: grid; gap: 2px; }
+.af-part p:last-child { white-space: pre-wrap; }
+.af-k { font-size: 13px; font-weight: 650; color: var(--ink-3); }
+.af-recs { background: var(--surface-2); border-radius: 6px; padding: 10px 12px; }
+.af-next { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.af-next .ic { width: 17px; height: 17px; color: var(--ok); }
 
 /* приём — как билет: корешок с датой, линия отрыва, действия */
 .ticket { display: grid; grid-template-columns: 76px 1fr; padding: 0; overflow: hidden; position: relative; }

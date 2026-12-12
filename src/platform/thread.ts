@@ -1,7 +1,7 @@
 // Переписка пациента и врача: одна и та же у обоих, «свои» сообщения справа. Здесь же карточки,
 // которые живут и вне переписки: билет приёма, заключение врача, список отметок.
 import { t } from '../shared/i18n';
-import { dayLabel, dayShort, h, monthShort, timeOf } from './dom';
+import { day, dayLabel, dayShort, h, monthShort, timeOf } from './dom';
 import { icon } from './icons';
 import { dx as dxName, status, symptom, toothName, toothShort, urgency, visitStatus } from './labels';
 import { localDate, type Actor, type Mark, type Msg, type Store } from './store';
@@ -10,6 +10,7 @@ import { L } from './ui';
 
 export type VisitMsg = Extract<Msg, { kind: 'visit' }>;
 export type DxMsg = Extract<Msg, { kind: 'diagnosis' }>;
+export type AfterMsg = Extract<Msg, { kind: 'aftercare' }>;
 export interface VisitActions {
   /** пациент: приду / не смогу */
   answer?: (m: VisitMsg, yes: boolean) => void;
@@ -91,6 +92,15 @@ export function visitCard(m: VisitMsg, o: { me: 'patient' | 'doctor'; now: numbe
       acts.some(Boolean) ? h('div', { class: 'tk-acts' }, acts) : null));
 }
 
+/** Итоги приёма: что сделали, что делать дома, когда прийти снова */
+export function afterCard(m: AfterMsg, o: { title?: string } = {}) {
+  return h('div', { class: 'card card-after' },
+    h('p', { class: 'card-k' }, icon('check'), o.title ?? t('pl.after.title')),
+    m.done ? h('div', { class: 'af-part' }, h('p', { class: 'af-k' }, t('pl.after.done')), h('p', {}, L(m.done))) : null,
+    m.recs ? h('div', { class: 'af-part af-recs' }, h('p', { class: 'af-k' }, t('pl.after.recs')), h('p', {}, L(m.recs))) : null,
+    m.next ? h('p', { class: 'af-next' }, icon('calendar'), t('pl.after.next', { d: day(m.next) })) : null);
+}
+
 function eventLine(m: Extract<Msg, { kind: 'event' }>, o: ThreadOpts) {
   const name = L(o.store.person(o.actor, m.to)?.name ?? t('pl.doctorWord'));
   const text = o.me === 'patient' ? t('pl.ev.toYou', { name }) : m.to === o.selfId ? t('pl.ev.toMe') : t('pl.ev.to', { name });
@@ -103,6 +113,7 @@ function body(m: Msg, o: ThreadOpts): Node {
     case 'marks': return marksCard(m);
     case 'diagnosis': return dxCard(m);
     case 'visit': return visitCard(m, { me: o.me, now: o.now, actions: o.visit });
+    case 'aftercare': return afterCard(m);
     case 'event': return h('span');
   }
 }
@@ -142,6 +153,7 @@ export function preview(m: Msg, me: 'patient' | 'doctor') {
     case 'marks': return you + t('pl.pv.marks', { n: m.marks.length });
     case 'diagnosis': return you + t('pl.pv.dx', { dx: dxName(m.dx) });
     case 'visit': { const at = Date.parse(m.when); return you + t('pl.pv.visit', { w: `${dayShort(at)} ${timeOf(at)}`, s: visitStatus(m.status).toLowerCase() }); }
+    case 'aftercare': return you + t('pl.pv.after');
     case 'event': return t('pl.pv.event');
   }
 }

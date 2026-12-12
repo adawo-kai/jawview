@@ -261,7 +261,12 @@ a.prow:hover { background: var(--surface-2); }
 
 /* поле ответа врача */
 .composer { display: grid; gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line-2); background: var(--surface); max-height: 62%; overflow-y: auto; }
-.composer .seg { justify-self: start; }
+/* четыре вида ответа — во всю ширину поровну; в узкой переписке без значков, чтобы влезли подписи */
+.composer { container-type: inline-size; }
+.composer .seg { justify-self: stretch; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.composer .seg button { justify-content: center; padding: 0 6px; min-width: 0; }
+.composer .seg button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 560px) { .composer .seg .ic { display: none; } }
 .cmp-row { display: flex; gap: 8px; align-items: flex-end; }
 .cmp-row textarea { flex: 1; min-height: 48px !important; max-height: 34vh; }
 .composer .send { width: 48px; height: 48px; padding: 0; flex: none; }

@@ -224,7 +224,9 @@ function icsFold(line: string) {
   return out.join('\r\n ');
 }
 /** Приём в календарь телефона: файл .ics с напоминанием за 2 часа */
-export function icsEvent(o: { uid: string; when: string; minutes: number; title: string; place: string; note: string; now?: number }) {
+/** Событие календаря. alarm — когда напомнить (ISO-длительность, «-P1D», «-PT2H»); пусто — без напоминания */
+export function icsEvent(o: { uid: string; when: string; minutes: number; title: string; place: string; note: string; now?: number; alarm?: string }) {
+  const alarm = o.alarm === undefined ? '-PT2H' : /^-P(T\d{1,2}H|\d{1,2}D)$/.test(o.alarm) ? o.alarm : '';
   const p = (n: number) => String(n).padStart(2, '0');
   const local = (d: Date) => `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`;
   const start = new Date(Date.parse(o.when));
@@ -234,7 +236,7 @@ export function icsEvent(o: { uid: string; when: string; minutes: number; title:
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Jawview//Prototype//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT', `UID:${o.uid.replace(/[^\w-]/g, '')}@jawview`, `DTSTAMP:${stamp}`, `DTSTART:${local(start)}`, `DTEND:${local(end)}`,
     `SUMMARY:${icsText(o.title)}`, `LOCATION:${icsText(o.place)}`, `DESCRIPTION:${icsText(o.note)}`,
-    'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(o.title)}`, 'END:VALARM',
+    ...(alarm ? ['BEGIN:VALARM', `TRIGGER:${alarm}`, 'ACTION:DISPLAY', `DESCRIPTION:${icsText(o.title)}`, 'END:VALARM'] : []),
     'END:VEVENT', 'END:VCALENDAR', '',
   ].map(icsFold).join('\r\n');
 }

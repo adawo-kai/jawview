@@ -25,7 +25,7 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-const sources = [...walk(join(ROOT, 'src')), ...['index.html', 'viewer.html', 'clinics.html', 'platform.html', 'account.html', 'app/index.html'].map((f) => join(ROOT, f))]
+const sources = [...walk(join(ROOT, 'src')), ...['index.html', 'viewer.html', 'clinics.html', 'patients.html', 'account.html', 'app/index.html'].map((f) => join(ROOT, f))]
   .filter((p) => !p.endsWith('strings.ts'))
   .map((p) => ({ p, s: readFileSync(p, 'utf8') }));
 

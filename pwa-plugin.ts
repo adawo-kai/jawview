@@ -5,10 +5,10 @@ import type { Plugin } from 'vite';
 // они читаются с диска и вообще не проходят через сеть.
 // Только для сайта: офлайн-файл открывается с диска, там service worker не работает.
 // Два приложения: просмотрщик снимков (сайт, manifest.webmanifest) и приложение для клиник
-// (app/, свой манифест со своей областью /app/). Кабинет пациента и страница прототипа
+// (app/, свой манифест со своей областью /app/). Кабинет пациента и сайт для пациентов
 // ставятся в кэш, но своего значка не дают: установка с них поставила бы просмотрщик.
 
-const PAGES = ['index.html', 'viewer.html', 'clinics.html', 'account.html', 'platform.html', 'app/'];
+const PAGES = ['index.html', 'viewer.html', 'clinics.html', 'account.html', 'patients.html', 'app/'];
 const PUBLIC_FILES = ['manifest.webmanifest', 'app/manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
 const head = (manifest: string, title: string) => `

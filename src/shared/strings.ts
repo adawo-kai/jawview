@@ -536,6 +536,7 @@ export const STRINGS: Record<string, Entry> = {
   'l.nav.features': e('Мүмкүнчүлүктөр', 'Возможности', 'Features'),
   'l.nav.privacy': e('Купуялык', 'Приватность', 'Privacy'),
   'l.nav.clinics': e('Клиникаларга', 'Клиникам', 'For clinics'),
+  'l.nav.patients': e('Бейтаптарга', 'Пациентам', 'For patients'),
   'l.nav.faq': e('Суроолор', 'Вопросы', 'FAQ'),
   // кабинет пациента: переписка с врачом своей клиники
   'l.login': e('Кирүү', 'Войти', 'Sign in'),

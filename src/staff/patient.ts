@@ -9,7 +9,7 @@ import {
   DEMO_STUDY, DIAGNOSES, URGENCIES, fmtPhone, localDate, type Actor, type Appt, type Diagnosis, type Mark, type MarkStatus, type Patient, type Urgency,
 } from '../platform/store';
 import { miniJaw, toothChart } from '../platform/teeth';
-import { dxCard, marksList, threadView, visitCard, type VisitMsg } from '../platform/thread';
+import { afterCard, dxCard, marksList, threadView, visitCard, type VisitMsg } from '../platform/thread';
 import {
   L, area, avatar, clearDrafts, clearErr, confirmDialog, draft, drafts, empty, errBox, errText, field, input, openDialog, select, showErr, toast,
 } from '../platform/ui';
@@ -233,7 +233,7 @@ export function editDialog(a: Actor, pid: string, focusDoctor = false) {
 }
 
 // ---------- Переписка ----------
-interface Compose { pid: string; mode: 'text' | 'dx' | 'visit'; teeth: Set<number>; replaces?: string }
+interface Compose { pid: string; mode: 'text' | 'dx' | 'visit' | 'after'; teeth: Set<number>; replaces?: string }
 let comp: Compose = { pid: '', mode: 'text', teeth: new Set() };
 /** Черта «Новые» стоит, пока врач в этой переписке */
 let since: { pid: string; at: number } | null = null;
@@ -261,6 +261,7 @@ const moveVisit = (m: VisitMsg) => { comp.mode = 'visit'; comp.replaces = m.id; 
 function summary(a: Actor, p: Patient, now: number) {
   const marks = store.latest(a, p.id, 'marks');
   const dxm = store.latest(a, p.id, 'diagnosis');
+  const after = store.latest(a, p.id, 'aftercare');
   const next = upcoming(a, p.id, now);
   return [
     h('section', { class: 'sum' }, h('h3', {}, t('st.p.marks')),
@@ -268,6 +269,7 @@ function summary(a: Actor, p: Patient, now: number) {
         h('p', { class: 'muted small' }, t('st.p.marksAt', { d: when(marks.at, now) }))]
         : h('p', { class: 'muted' }, t('st.p.noMarks'))),
     h('section', { class: 'sum' }, h('h3', {}, t('st.p.dx')), dxm ? dxCard(dxm) : h('p', { class: 'muted' }, t('st.p.noDx'))),
+    after ? h('section', { class: 'sum' }, h('h3', {}, t('st.p.after')), afterCard(after, { title: t('st.p.afterAt', { d: when(after.at, now) }) })) : null,
     h('section', { class: 'sum' }, h('h3', {}, t('st.conv.next')),
       next ? visitCard(next, { me: 'doctor', now, actions: { reschedule: moveVisit, cancel: (m) => cancelVisit(a, m) } }) : h('p', { class: 'muted' }, t('st.conv.noNext'))),
   ];
@@ -311,7 +313,7 @@ function composer(a: Actor, p: Patient, now: number) {
   const { s } = store.staffMe(a);
   const pid = p.id, errId = `ce-${pid}`;
   const marks = store.latest(a, pid, 'marks');
-  const MODES = [['text', 'chat'], ['dx', 'shield'], ['visit', 'calendar']] as const;
+  const MODES = [['text', 'chat'], ['dx', 'shield'], ['visit', 'calendar'], ['after', 'check']] as const;
   const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': t('st.conv.mode') }, MODES.map(([m, ic]) => h('button', {
     type: 'button', role: 'tab', 'aria-selected': comp.mode === m ? 'true' : 'false', 'data-k': `cm-${m}`,
     onclick: () => {
@@ -380,6 +382,36 @@ function composer(a: Actor, p: Patient, now: number) {
         h('div', { class: 'cmp-acts' },
           h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { comp.mode = 'text'; comp.replaces = undefined; ctx.render(); } }, t('pl.cancel')),
           h('button', { class: 'btn btn-primary', id: 'cv-submit', type: 'submit' }, icon('send'), t(old ? 'st.conv.move' : 'st.conv.offer')))));
+  }
+  if (comp.mode === 'after') {
+    const today = localDate(now);
+    const plus = (months: number) => { const d = new Date(now); d.setMonth(d.getMonth() + months); return localDate(d.getTime()); };
+    const pick = (v: string, label: string, k: string) => h('button', {
+      type: 'button', class: 'chipb', 'data-k': `an-${k}`, 'aria-pressed': (drafts.get(`ca-n-${pid}`) ?? '') === v ? 'true' : 'false',
+      onclick: () => { drafts.set(`ca-n-${pid}`, v); ctx.render(); },
+    }, label);
+    const send = (e: Event) => {
+      e.preventDefault();
+      const next = (($(`ca-n-${pid}`) as HTMLInputElement | null)?.value ?? '').trim();
+      try {
+        store.send(a, pid, { kind: 'aftercare', done: val(`ca-d-${pid}`), recs: val(`ca-r-${pid}`), ...(next ? { next } : {}) });
+        clearDrafts(`ca-d-${pid}`, `ca-r-${pid}`, `ca-n-${pid}`);
+        comp.mode = 'text';
+        done(t('st.conv.afterSent'));
+      } catch (err) { showErr(errId, errText(err)); }
+    };
+    return h('div', { class: 'composer cmp-after' }, seg,
+      h('form', { class: 'form', onsubmit: send, novalidate: true },
+        field(t('st.conv.done'), area(`ca-d-${pid}`, { rows: 2, maxlength: 1000, placeholder: t('st.conv.donePh') })),
+        field(t('st.conv.recs'), area(`ca-r-${pid}`, { rows: 3, maxlength: 1000, placeholder: t('st.conv.recsPh') })),
+        h('div', { class: 'row-when' },
+          field(t('st.conv.checkup'), input(`ca-n-${pid}`, { type: 'date', min: today, max: localDate(now + 730 * 86_400_000) })),
+          h('div', { class: 'chips', role: 'group', 'aria-label': t('st.conv.checkup') }, pick(plus(6), t('st.conv.n6'), '6'), pick(plus(12), t('st.conv.n12'), '12'), pick('', t('st.conv.nNone'), '0'))),
+        h('p', { class: 'muted small' }, t('st.conv.afterHint')),
+        errBox(errId),
+        h('div', { class: 'cmp-acts' },
+          h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { comp.mode = 'text'; ctx.render(); } }, t('pl.cancel')),
+          h('button', { class: 'btn btn-primary', id: 'ca-submit', type: 'submit' }, icon('send'), t('st.conv.afterSend')))));
   }
   const id = `ct-${pid}`;
   const send = (e?: Event) => {
