@@ -19,6 +19,7 @@ import { actor, badge, ctx, go, hasSession, outReason, reread, signOut, store, t
 import { loginView, registerView, resetAuth, setOutNote } from './login';
 import { inboxView, meView, moreView, patientsView, resetFilters, todayView, visitsView } from './pages';
 import { enterConversation, leaveConversation, patientView, newPatientDialog, resetCompose } from './patient';
+import { newRequests, requestsView } from './requests';
 import { registerStaffStrings } from './strings';
 
 registerPlatformStrings();
@@ -29,12 +30,12 @@ initPwa({ sw: '../sw.js' });
 const app = $('app')!, side = $('side')!, top = $('top')!, tabs = $('tabs')!;
 
 // ---------- Маршруты ----------
-type Page = 'login' | 'register' | 'today' | 'patients' | 'patient' | 'inbox' | 'visits' | 'team' | 'clinic' | 'me' | 'more';
+type Page = 'login' | 'register' | 'today' | 'patients' | 'patient' | 'inbox' | 'requests' | 'visits' | 'team' | 'clinic' | 'me' | 'more';
 interface Route { page: Page; id?: string }
 function route(): Route {
   const [r = '', id = ''] = location.hash.replace(/^#\/?/, '').split('/');
   switch (r) {
-    case 'login': case 'register': case 'patients': case 'visits': case 'team': case 'clinic': case 'me': case 'more': return { page: r };
+    case 'login': case 'register': case 'patients': case 'requests': case 'visits': case 'team': case 'clinic': case 'me': case 'more': return { page: r };
     case 'p': return isId(id) ? { page: 'patient', id } : { page: 'patients' };
     case 'inbox': return { page: 'inbox', id: isId(id) ? id : undefined };
     default: return { page: 'today' };
@@ -44,7 +45,7 @@ function route(): Route {
 const section = (r: Route): Page => (r.page === 'patient' ? 'patients' : r.page);
 const TITLE: Record<Page, string> = {
   login: 'st.title.login', register: 'st.title.register', today: 'st.nav.today', patients: 'st.nav.patients', patient: 'st.nav.patients',
-  inbox: 'st.nav.inbox', visits: 'st.nav.visits', team: 'st.nav.team', clinic: 'st.nav.clinic', me: 'st.nav.me', more: 'st.nav.more',
+  inbox: 'st.nav.inbox', requests: 'st.nav.requests', visits: 'st.nav.visits', team: 'st.nav.team', clinic: 'st.nav.clinic', me: 'st.nav.me', more: 'st.nav.more',
 };
 
 // ---------- Меню ----------
@@ -55,6 +56,7 @@ function items(a: Actor): Item[] {
     { page: 'today', href: '#/', icon: 'today', key: 'st.nav.today' },
     { page: 'patients', href: '#/patients', icon: 'patients', key: 'st.nav.patients' },
     ...(s.doctor ? [{ page: 'inbox' as Page, href: '#/inbox', icon: 'chat' as IconName, key: 'st.nav.inbox', n: store.unreadTotal(a) }] : []),
+    { page: 'requests', href: '#/requests', icon: 'inbox', key: 'st.nav.requests', n: newRequests(a).length },
     { page: 'visits', href: '#/visits', icon: 'calendar', key: 'st.nav.visits' },
     { page: 'team', href: '#/team', icon: 'team', key: 'st.nav.team' },
     { page: 'clinic', href: '#/clinic', icon: 'clinic', key: 'st.nav.clinic' },
@@ -98,8 +100,8 @@ function tabbar(a: Actor, r: Route) {
   const cur = section(r);
   const all = items(a);
   const pick = (p: Page) => all.find((x) => x.page === p)!;
-  const list: Item[] = [pick('today'), pick('patients'), s.doctor ? pick('inbox') : pick('visits'), { page: 'more', href: '#/more', icon: 'more', key: 'st.nav.more' }];
-  const inMore = (['more', 'team', 'clinic', 'me'] as Page[]).includes(cur) || (s.doctor && cur === 'visits');
+  const list: Item[] = [pick('today'), pick('patients'), s.doctor ? pick('inbox') : pick('visits'), { page: 'more', href: '#/more', icon: 'more', key: 'st.nav.more', n: newRequests(a).length }];
+  const inMore = (['more', 'team', 'clinic', 'me', 'requests'] as Page[]).includes(cur) || (s.doctor && cur === 'visits');
   return h('ul', { class: 'tabs-in' }, list.map((it) => h('li', {}, navLink(it, it.page === 'more' ? inMore : it.page === cur, 'tab'))));
 }
 
@@ -129,6 +131,7 @@ function build(a: Actor, r: Route): Node {
     case 'patients': return patientsView(a);
     case 'patient': return patientView(a, r.id!);
     case 'inbox': return inboxView(a, r.id);
+    case 'requests': return requestsView(a);
     case 'visits': return visitsView(a);
     case 'team': return teamView(a);
     case 'clinic': return clinicView(a);

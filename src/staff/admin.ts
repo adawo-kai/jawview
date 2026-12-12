@@ -3,9 +3,10 @@
 import { lang, t } from '../shared/i18n';
 import { h } from '../platform/dom';
 import { icon } from '../platform/icons';
-import { fmtPhone, type Actor, type Clinic, type Staff, type StaffForm } from '../platform/store';
+import { areaName } from '../platform/labels';
+import { AREAS, fmtPhone, type Actor, type Clinic, type Staff, type StaffForm } from '../platform/store';
 import { cities } from '../platform/strings';
-import { L, avatar, clearDrafts, clearErr, confirmDialog, copy, errBox, errText, field, input, openDialog, opt, select, showErr, toast } from '../platform/ui';
+import { L, area, avatar, clearDrafts, clearErr, confirmDialog, copy, errBox, errText, field, input, openDialog, opt, select, showErr, toast } from '../platform/ui';
 import { ctx, pageHead, store } from './ctx';
 
 const cancelBtn = (close: () => void) => h('button', { type: 'button', class: 'btn btn-quiet', onclick: close }, t('pl.cancel'));
@@ -40,14 +41,20 @@ function staffDialog(a: Actor, x?: Staff) {
       const other = !!x && x.id !== a.id;
       const phone = h('input', { id: 'sf-phone', type: 'tel', inputmode: 'tel', maxlength: 20, autocomplete: 'off', placeholder: '0700 123 456', readonly: other || undefined });
       phone.value = x ? fmtPhone(x.phone) : '';
-      const spec = h('input', { id: 'sf-spec', maxlength: 80, placeholder: t('st.f.specPh') });
+      const spec = h('input', { id: 'sf-spec', maxlength: 80, placeholder: t('st.team.signPh') });
       spec.value = x?.spec ?? '';
+      // специальность из списка: по ней пациенты находят врача, клиника — к кому направить
+      const ar = select('sf-area', [['', t('st.team.areaNone')], ...AREAS.map((v): [string, string] => [v, areaName(v)])], x?.area ?? '');
+      const arBox = field(t('st.team.area'), ar, t('st.team.areaH'));
       const doc = roleBox('sf-doc', t('st.team.isDoctor'), t('st.team.isDoctorH'), x ? x.doctor : true);
+      const syncArea = () => { arBox.hidden = !doc.box.checked; };
+      doc.box.addEventListener('change', syncArea);
+      syncArea();
       const adm = roleBox('sf-adm', t('st.team.isAdmin'), t('st.team.isAdminH'), x ? x.admin : false);
       const save = (e: Event) => {
         e.preventDefault();
         clearErr('sf-err');
-        const f: StaffForm = { name: name.value, phone: phone.value, spec: spec.value, doctor: doc.box.checked, admin: adm.box.checked };
+        const f: StaffForm = { name: name.value, phone: phone.value, spec: spec.value, doctor: doc.box.checked, admin: adm.box.checked, area: doc.box.checked ? ar.value : '' };
         try {
           if (x) store.updateStaff(a, x.id, f); else store.addStaff(a, f);
           close();
@@ -58,8 +65,9 @@ function staffDialog(a: Actor, x?: Staff) {
       return h('form', { class: 'form', onsubmit: save, novalidate: true },
         x ? null : h('p', { class: 'dlg-text' }, t('st.team.addText')),
         field(t('st.f.name'), name),
-        h('div', { class: 'row2' }, field(t('st.f.phone'), phone, t(other ? 'st.team.phoneOwnH' : 'st.team.phoneH')), field(opt(t('st.f.spec')), spec)),
+        field(t('st.f.phone'), phone, t(other ? 'st.team.phoneOwnH' : 'st.team.phoneH')),
         h('fieldset', { class: 'roles' }, h('legend', {}, t('st.team.roles')), doc.el, adm.el),
+        h('div', { class: 'row2' }, arBox, field(opt(t('st.team.sign')), spec, t('st.team.signH'))),
         errBox('sf-err'),
         h('div', { class: 'dlg-acts' }, cancelBtn(close), h('button', { type: 'submit', class: 'btn btn-primary' }, t(x ? 'st.save' : 'st.team.addBtn'))));
     },
@@ -121,7 +129,7 @@ function member(a: Actor, me: Staff, x: Staff) {
       avatar(x.name, 'lg'),
       h('div', { class: 'm-id' },
         h('p', { class: 'm-n' }, L(x.name), self ? h('span', { class: 'you' }, t('st.you')) : null),
-        h('p', { class: 'muted small' }, x.spec ? L(x.spec) : t(x.doctor ? 'pl.role.doctor' : 'pl.role.admin')))),
+        h('p', { class: 'muted small' }, x.spec ? L(x.spec) : x.doctor && x.area ? areaName(x.area) : t(x.doctor ? 'pl.role.doctor' : 'pl.role.admin')))),
     h('div', { class: 'pills' },
       x.doctor ? h('span', { class: 'pill' }, t('st.team.doctor')) : null,
       x.admin ? h('span', { class: 'pill' }, t('st.team.admin')) : null,
@@ -179,6 +187,72 @@ function clinicRead(c: Clinic) {
     kv(t('st.f.cname'), L(c.name)), kv(t('st.f.city'), L(c.city)), kv(t('st.f.addr'), L(c.address)),
     kv(t('st.f.cphone'), fmtPhone(c.phone)), kv(t('st.f.hours'), L(c.hours)), kv(t('st.f.lic'), c.license));
 }
+// ---------- WhatsApp клиники ----------
+/**
+ * Прототип: подключение условное, сообщения никуда не уходят. Настоящее — WhatsApp Business
+ * Platform через сервер: номер клиники остаётся и в приложении WhatsApp Business, переписка
+ * видна в обоих местах (см. README).
+ */
+function waBlock(a: Actor, s: Staff, c: Clinic) {
+  const on = c.wa;
+  const off = () => confirmDialog({
+    title: t('st.wa.offT'), text: t('st.wa.offText'), ok: t('st.wa.off'), danger: true,
+    onOk: () => { try { store.disconnectWhatsApp(a); toast(t('st.wa.offDone'), { kind: 'ok' }); } catch (e) { toast(errText(e), { kind: 'err' }); } ctx.render(); },
+  });
+  const connect = (e: Event) => {
+    e.preventDefault();
+    clearErr('wa-err');
+    const v = (document.getElementById('wa-phone') as HTMLInputElement | null)?.value ?? '';
+    try { store.connectWhatsApp(a, v); clearDrafts('wa-phone'); toast(t('st.wa.onDone'), { kind: 'ok' }); ctx.render(); } catch (err) { showErr('wa-err', errText(err)); }
+  };
+  return h('section', { class: 'blk wa' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.wa.title'))),
+    h('div', { class: 'card' },
+      on
+        ? [
+          h('p', { class: 'wa-st on' }, icon('check'), h('span', {}, h('b', {}, t('st.wa.on', { p: fmtPhone(on.phone) })), h('small', {}, t('st.wa.onText')))),
+          h('ul', { class: 'ticks' }, h('li', {}, t('st.wa.how1')), h('li', {}, t('st.wa.how2')), h('li', {}, t('st.wa.how3'))),
+          waTry(a, c),
+          s.admin ? h('button', { class: 'btn btn-text', type: 'button', 'data-k': 'wa-off', onclick: off }, t('st.wa.off')) : null,
+        ]
+        : [
+          h('p', {}, t('st.wa.lead')),
+          s.admin && c.status === 'active'
+            ? h('form', { class: 'form wa-f', onsubmit: connect, novalidate: true },
+              field(t('st.wa.phone'), input('wa-phone', { type: 'tel', inputmode: 'tel', maxlength: 20, autocomplete: 'off' }, fmtPhone(c.phone)), t('st.wa.phoneH')),
+              errBox('wa-err'),
+              h('div', { class: 'form-acts' }, h('button', { class: 'btn btn-primary', type: 'submit', 'data-k': 'wa-on' }, icon('chat'), t('st.wa.connect'))))
+            : h('p', { class: 'note' }, icon('lock'), t(s.admin ? 'st.team.afterReview' : 'st.wa.adminOnly')),
+        ],
+      h('p', { class: 'muted small' }, t('st.wa.proto'))));
+}
+
+/** Прототип: ответить как пациент из WhatsApp — так сервер получил бы сообщение от Meta */
+function waTry(a: Actor, c: Clinic) {
+  const phones = [...new Map(store.rows(a).map((r) => [r.p.phone, r.p.name])).entries()];
+  if (!phones.length) return null;
+  const send = (e: Event) => {
+    e.preventDefault();
+    clearErr('wt-err');
+    const from = (document.getElementById('wt-from') as HTMLSelectElement | null)?.value ?? '';
+    const text = (document.getElementById('wt-text') as HTMLTextAreaElement | null)?.value ?? '';
+    if (!text.trim()) { showErr('wt-err', t('pl.err.required')); return; }
+    const pid = store.waInbound(c.id, from, text);
+    if (!pid) { showErr('wt-err', t('st.wa.tryFail')); return; }
+    clearDrafts('wt-text');
+    const mine = store.rows(a, { mine: true }).some((r) => r.p.id === pid);
+    toast(t('st.wa.tryDone'), { kind: 'ok', action: [t('st.open'), () => { location.hash = mine ? `#/inbox/${pid}` : `#/p/${pid}`; }] });
+    ctx.render();
+  };
+  return h('details', { class: 'wa-try' },
+    h('summary', { 'data-k': 'wa-try' }, t('st.wa.tryT')),
+    h('form', { class: 'form', onsubmit: send, novalidate: true },
+      h('p', { class: 'muted small' }, t('st.wa.tryText')),
+      field(t('st.wa.tryFrom'), select('wt-from', phones.map(([ph, n]): [string, string] => [ph, `${L(n)}, ${fmtPhone(ph)}`]))),
+      field(t('st.wa.tryMsg'), area('wt-text', { rows: 2, maxlength: 500 })),
+      errBox('wt-err'),
+      h('div', { class: 'form-acts' }, h('button', { class: 'btn btn-quiet', type: 'submit', 'data-k': 'wt-send' }, icon('send'), t('st.wa.trySend')))));
+}
+
 export function clinicView(a: Actor) {
   const { s, c } = store.staffMe(a);
   const url = accountUrl();
@@ -189,7 +263,8 @@ export function clinicView(a: Actor) {
     h('div', { class: 'cols' },
       h('div', { class: 'col-main' },
         h('section', { class: 'blk' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.clinic.data'))),
-          s.admin ? clinicForm(a, c) : [h('p', { class: 'note' }, icon('lock'), t('st.clinic.viewOnly')), clinicRead(c)])),
+          s.admin ? clinicForm(a, c) : [h('p', { class: 'note' }, icon('lock'), t('st.clinic.viewOnly')), clinicRead(c)]),
+        waBlock(a, s, c)),
       h('aside', { class: 'col-side' },
         h('section', { class: 'blk' }, h('div', { class: 'blk-h' }, h('h2', {}, t('st.clinic.link'))),
           h('div', { class: 'card flat' },

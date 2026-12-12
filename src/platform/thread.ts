@@ -119,6 +119,16 @@ function body(m: Msg, o: ThreadOpts): Node {
   }
 }
 
+/**
+ * Сообщение прошло через WhatsApp клиники: врачу — «ушло в WhatsApp» / «из WhatsApp»,
+ * пациенту — «пришло и в WhatsApp» / «из WhatsApp». Переписка одна, в двух местах.
+ */
+export function viaMark(m: Msg, me: 'patient' | 'doctor') {
+  if (m.via !== 'wa') return null;
+  const key = m.from === 'patient' ? 'pl.via.in' : me === 'doctor' ? 'pl.via.out' : 'pl.via.dup';
+  return h('p', { class: 'msg-via' }, icon('chat'), t(key));
+}
+
 /** Вся переписка по дням; подряд идущие сообщения одного автора — одной группой */
 export function threadView(o: ThreadOpts) {
   const msgs = o.store.thread(o.actor, o.pid);
@@ -140,7 +150,7 @@ export function threadView(o: ThreadOpts) {
     const cont = m.from === lastFrom && m.by === lastBy && m.at - lastAt < 10 * 60_000;
     ol.append(h('li', { class: `msg ${mine ? 'mine' : 'theirs'} k-${m.kind}${cont ? ' cont' : ''}`, 'data-id': m.id },
       cont ? null : h('div', { class: 'msg-h' }, h('span', { class: 'msg-who' }, who), h('time', { datetime: new Date(m.at).toISOString() }, timeOf(m.at))),
-      body(m, o)));
+      body(m, o), viaMark(m, o.me)));
     lastFrom = m.from; lastBy = m.by; lastAt = m.at;
   });
   return ol;

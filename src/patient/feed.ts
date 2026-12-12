@@ -10,7 +10,7 @@ import {
   type Actor, type Clinic, type DoctorCard, type Mark, type MarkStatus, type Msg, type Patient, type Symptom,
 } from '../platform/store';
 import { toothChart } from '../platform/teeth';
-import { afterCard, dxCard, marksCard, marksList, visitCard, type AfterMsg, type VisitMsg } from '../platform/thread';
+import { afterCard, dxCard, marksCard, marksList, viaMark, visitCard, type AfterMsg, type VisitMsg } from '../platform/thread';
 import { L, area, avatar, clearDrafts, clearErr, draft, drafts, errBox, errText, field, firstName, openDialog, showErr, toast } from '../platform/ui';
 import { ctx, doctorLine, focusSoon, onForget, place, store, toCalendar, val } from './ctx';
 
@@ -84,7 +84,7 @@ function msgEntry(a: Actor, m: Msg, prev: Msg | undefined, now: number): Node {
   const cont = !!prev && m.kind === 'text' && prev.kind === 'text' && prev.from === m.from && prev.by === m.by && m.at - prev.at < 10 * 60_000;
   const mine = m.from === 'patient';
   switch (m.kind) {
-    case 'text': return entry('text', mine ? t('pt.fe.you') : h('span', { class: 'fd-who' }, avatar(doc(), 'sm'), doc()), m.at, [h('p', { class: 'msg-t' }, L(m.text))], { mine, cont, id: m.id });
+    case 'text': return entry('text', mine ? t('pt.fe.you') : h('span', { class: 'fd-who' }, avatar(doc(), 'sm'), doc()), m.at, [h('p', { class: 'msg-t' }, L(m.text)), viaMark(m, 'patient')], { mine, cont, id: m.id });
     case 'marks': return entry('marks', t('pt.fe.marks'), m.at, [marksCard(m)], { mine: true, id: m.id });
     case 'diagnosis': return entry('dx', t('pt.fe.dx', { n: doc() }), m.at, [dxCard(m)], { id: m.id });
     case 'visit': return entry('visit', t(m.status === 'proposed' ? 'pt.fe.offer' : 'pt.fe.visit'), m.at, [ticket(a, m, now)], { id: m.id });

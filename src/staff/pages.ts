@@ -6,13 +6,15 @@ import { install, installState } from '../shared/pwa';
 import { $, dayLabel, daysFrom, fullDate, h, timeOf } from '../platform/dom';
 import { icon, type IconName } from '../platform/icons';
 import { role, stage as stageName, visitStatus } from '../platform/labels';
-import { LIMITS, STAFF_NOTIFY, STAGES, fmtPhone, type Actor, type Appt, type Msg, type Row, type Stage, type Staff } from '../platform/store';
+import { LIMITS, STAFF_NOTIFY, fmtPhone, type Actor, type Appt, type Msg, type Row, type Staff } from '../platform/store';
 import { preview } from '../platform/thread';
 import {
   L, ago, area, avatar, clearDrafts, clearErr, dur, empty, errBox, errText, field, firstName, input, langPicker, openDialog, opt, radios, select, showErr, toast,
 } from '../platform/ui';
 import { reviewBanner } from './admin';
-import { badge, ctx, iconBtn, pageHead, stageChip, store } from './ctx';
+import { newRequests, requestsBanner } from './requests';
+import { routeLegend, routeTable, turnSeg, withRoute, type TurnFilter } from './route';
+import { badge, ctx, iconBtn, pageHead, store } from './ctx';
 import { cardDialog, conversation, jawOf, newPatientDialog } from './patient';
 
 const val = (id: string) => ($(id) as HTMLInputElement | null)?.value ?? '';
@@ -103,60 +105,40 @@ export function todayView(a: Actor) {
     h('header', { class: 'page-h today-h' },
       h('div', { class: 'page-ht' }, h('h1', { tabindex: -1 }, greeting(s.name, now)), h('p', { class: 'page-sub' }, `${fullDate(now)}. ${L(c.name)}`))),
     c.status === 'review' ? reviewBanner(a, s) : null,
+    requestsBanner(a),
     firstRun,
     h('div', { class: 'cols' },
       h('div', { class: 'col-main' }, s.doctor ? queueBlock : agendaBlock, !s.doctor ? invitedBlock : null),
       h('aside', { class: 'col-side' }, s.doctor ? agendaBlock : null, s.doctor ? invitedBlock : null, docBlock)));
 }
 
-// ---------- Пациенты ----------
-const pf = { q: '', stage: '' as Stage | '', doc: '', mine: false };
-export const resetFilters = () => { pf.q = ''; pf.stage = ''; pf.doc = ''; pf.mine = false; };
+// ---------- Пациенты в лечении ----------
+const pf = { q: '', turn: 'all' as TurnFilter, doc: '', mine: false };
+export const resetFilters = () => { pf.q = ''; pf.turn = 'all'; pf.doc = ''; pf.mine = false; };
 export function patientsView(a: Actor) {
-  const { s, c } = store.staffMe(a);
+  const { s } = store.staffMe(a);
   const now = Date.now();
-  const base = { q: pf.q, doctorId: pf.doc || undefined, mine: pf.mine || undefined };
   const all = store.rows(a);
-  const found = store.rows(a, base);
-  const rows = pf.stage ? found.filter((r) => r.stage === pf.stage) : found;
-  const counts = new Map<Stage, number>();
-  for (const r of found) counts.set(r.stage, (counts.get(r.stage) ?? 0) + 1);
+  const found = withRoute(a, store.rows(a, { q: pf.q, doctorId: pf.doc || undefined, mine: pf.mine || undefined }));
+  const list = pf.turn === 'all' ? found : found.filter((x) => x.pr.turn === pf.turn);
   const docs = s.admin ? store.doctors(a) : [];
-  const showDoc = s.admin;
-  const showJaw = s.doctor;
 
   const q = h('input', { id: 'pq', type: 'search', maxlength: 80, autocomplete: 'off', spellcheck: false, placeholder: t('st.list.search'), 'aria-label': t('st.list.search'), enterkeyhint: 'search' });
   q.value = pf.q;
   q.addEventListener('input', () => { pf.q = q.value; ctx.render(); });
-  const chip = (v: Stage | '', label: string, n: number) => h('button', {
-    type: 'button', class: 'fchip', 'data-k': `f-${v || 'all'}`, 'aria-pressed': pf.stage === v ? 'true' : 'false', onclick: () => { pf.stage = v; ctx.render(); },
-  }, label, h('span', { class: 'fchip-n' }, String(n)));
-  const docSel = showDoc && docs.length > 1 ? select('pdoc', [['', t('st.list.allDocs')], ...docs.map((d) => [d.id, d.id === s.id ? `${L(d.name)} (${t('st.you')})` : L(d.name)] as [string, string])], pf.doc, { 'aria-label': t('st.list.docL') }) : null;
+  const docSel = docs.length > 1 ? select('pdoc', [['', t('st.list.allDocs')], ...docs.map((d) => [d.id, d.id === s.id ? `${L(d.name)} (${t('st.you')})` : L(d.name)] as [string, string])], pf.doc, { 'aria-label': t('st.list.docL') }) : null;
   docSel?.addEventListener('change', () => { pf.doc = docSel.value; ctx.render(); });
-  const filtered = !!(pf.q || pf.stage || pf.doc || pf.mine);
-
-  const head = h('div', { class: `prow prow-h${showJaw ? ' jaw' : ''}${showDoc ? ' doc' : ''}`, 'aria-hidden': 'true' },
-    h('span', {}), h('span', {}, t('st.list.patient')), showJaw ? h('span', {}, t('st.list.marks')) : null, h('span', {}, t('st.list.stage')),
-    showDoc ? h('span', {}, t('st.list.doctor')) : null, h('span', {}, t('st.list.last')), h('span', {}));
-  const item = (r: Row) => h('li', {}, h('a', { class: `prow${showJaw ? ' jaw' : ''}${showDoc ? ' doc' : ''}`, href: `#/p/${r.p.id}`, 'data-k': `pr-${r.p.id}` },
-    avatar(r.p.name),
-    h('span', { class: 'pr-n' }, h('b', {}, L(r.p.name)), h('small', {}, fmtPhone(r.p.phone))),
-    showJaw ? h('span', { class: 'pr-jaw' }, r.p.doctorId === s.id ? jawOf(r.marks) ?? h('span', { class: 'muted' }, '—') : h('span', { class: 'muted small' }, t('st.list.notMine'))) : null,
-    h('span', { class: 'pr-st' }, stageChip(r.stage, r.waitSince, now)),
-    showDoc ? h('span', { class: 'pr-d' }, r.doctor ? (r.doctor.id === s.id ? t('st.you') : L(r.doctor.name)) : '—') : null,
-    h('span', { class: 'pr-l' }, ago(r.last, now)),
-    h('span', { class: 'pr-u' }, badge(r.unread))));
+  const filtered = !!(pf.q || pf.turn !== 'all' || pf.doc || pf.mine);
 
   return h('div', { class: 'page patients' },
-    pageHead(t('st.nav.patients'), all.length ? t('st.list.sub', { n: all.length }) : null),
+    pageHead(t('st.rt.title'), all.length ? t('st.list.sub', { n: all.length }) : null),
     h('div', { class: 'toolbar' },
       h('label', { class: 'search' }, icon('search'), q),
       docSel,
       s.admin && s.doctor ? h('button', { type: 'button', class: 'fchip', 'data-k': 'f-mine', 'aria-pressed': pf.mine ? 'true' : 'false', onclick: () => { pf.mine = !pf.mine; ctx.render(); } }, t('st.list.mine')) : null),
-    h('div', { class: 'filters', role: 'group', 'aria-label': t('st.list.stageL') },
-      chip('', t('st.list.all'), found.length), STAGES.filter((st) => counts.get(st) || pf.stage === st).map((st) => chip(st, stageName(st), counts.get(st) ?? 0))),
-    h('p', { class: 'sr', role: 'status' }, t('st.list.shown', { n: rows.length, all: all.length })),
-    rows.length ? h('div', { class: 'plist card' }, head, h('ul', {}, rows.map(item)))
+    found.length ? turnSeg(found, pf.turn, (v) => { pf.turn = v; }) : null,
+    h('p', { class: 'sr', role: 'status' }, t('st.list.shown', { n: list.length, all: all.length })),
+    list.length ? [h('div', { class: 'card rt-card' }, routeTable(a, s, list, now)), routeLegend()]
       : all.length ? empty(t('st.list.none'), t('st.list.noneText'), filtered ? h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { resetFilters(); ctx.render(); } }, t('st.list.reset')) : null)
         : empty(t('st.list.empty'), t('st.list.emptyText')));
 }
@@ -316,6 +298,7 @@ export function moreView(a: Actor) {
     pageHead(t('st.nav.more')),
     h('ul', { class: 'more-l card' },
       link('#/me', 'user', L(s.name), role(s)),
+      link('#/requests', 'inbox', t('st.nav.requests'), newRequests(a).length ? t('st.rq.sub', { n: newRequests(a).length }) : undefined),
       s.doctor ? link('#/visits', 'calendar', t('st.nav.visits')) : null,
       link('#/team', 'team', t('st.nav.team')),
       link('#/clinic', 'clinic', t('st.nav.clinic'), L(c.name))),

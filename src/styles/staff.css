@@ -177,34 +177,71 @@ body.clinic-app:not(.in) #app { padding: 0; max-width: none; }
 .search { position: relative; flex: 1 1 280px; max-width: 460px; display: block; }
 .search .ic { position: absolute; left: 12px; top: 13px; color: var(--ink-3); pointer-events: none; }
 .jv .search input:not([type=checkbox]):not([type=radio]) { padding-left: 40px; }
-.filters .fchip { flex: none; }
-/* этапы — вкладками с чертой снизу: выбранный — чёрная черта, число — узкими цифрами */
-.filters { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
-.filters::-webkit-scrollbar { display: none; }
-.filters .fchip { min-height: 42px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--ink-2); font-weight: 600; }
-.filters .fchip:hover { color: var(--ink); border-bottom-color: var(--line); }
-.filters .fchip[aria-pressed='true'] { background: none; color: var(--ink); border-bottom-color: var(--ink); }
-.filters .fchip-n { font-family: var(--font-display); font-stretch: var(--display-wdth); font-size: 14px; color: var(--ink-3); }
-.filters .fchip[aria-pressed='true'] .fchip-n { color: var(--sun-ink); }
-.plist { padding: 0; overflow: hidden; }
-.plist ul { list-style: none; margin: 0; padding: 0; }
-.prow { display: grid; grid-template-columns: 36px minmax(0, 1.6fr) minmax(0, 1fr) 104px 26px; gap: 14px; align-items: center; padding: 11px 16px; text-decoration: none; border-bottom: 1px solid var(--line-2); }
-.prow.jaw { grid-template-columns: 36px minmax(0, 1.5fr) 112px minmax(0, 1fr) 104px 26px; }
-.prow.doc { grid-template-columns: 36px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 104px 26px; }
-.prow.jaw.doc { grid-template-columns: 36px minmax(0, 1.4fr) 112px minmax(0, 1fr) minmax(0, .9fr) 100px 26px; }
-.plist li:last-child .prow { border-bottom: 0; }
-a.prow:hover { background: var(--surface-2); }
-.prow-h { padding-block: 9px; background: var(--surface-2); font-size: 12.5px; font-weight: 650; color: var(--ink-3); }
-.pr-n { display: grid; min-width: 0; }
-.pr-n b { font-weight: 650; }
-.pr-n small { color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
-.pr-d, .pr-l { font-size: 14px; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-u { justify-self: end; }
-@media (max-width: 759px) {
-  .prow, .prow.jaw, .prow.doc, .prow.jaw.doc { grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: 'a n u' 'a s l'; row-gap: 6px; }
-  .prow > .ava { grid-area: a; align-self: start; }
-  .pr-n { grid-area: n; } .pr-u { grid-area: u; } .pr-st { grid-area: s; } .pr-l { grid-area: l; text-align: right; font-size: 13px; }
-  .pr-jaw, .pr-d, .prow-h { display: none !important; }
+/* ---------- пациенты в лечении: маршрут ----------
+   Те же пять шагов, что у пациента в кабинете. Пройденное — тёмная точка и сплошная линия, текущий
+   участок — жёлтый, впереди — пунктир. Жёлтая точка с чёрным кольцом — ход врача, белая с жёлтым
+   кольцом — ждём пациента. */
+.rt-seg button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.rt-seg b { font-family: var(--font-display); font-stretch: var(--display-wdth); font-size: 14px; font-weight: 700; color: var(--ink-3); }
+.rt-seg button[aria-pressed='true'] b { color: var(--ink); }
+.rt-card { padding: 0; overflow: hidden; }
+.rt ul { list-style: none; margin: 0; padding: 0; }
+.rr { --cols: minmax(190px, 1.7fr) var(--c-t, ) repeat(5, minmax(54px, 1fr)) var(--c-d, ) 82px; display: grid; grid-template-columns: var(--cols); align-items: center; min-height: 64px; padding: 0 16px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line-2); }
+.rt.jaw .rr { --c-t: 96px; }
+.rt.doc .rr { --c-d: minmax(110px, .9fr); }
+.rt li:last-child .rr { border-bottom: 0; }
+a.rr:hover { background: var(--surface-2); }
+a.rr.turn-d { box-shadow: inset 3px 0 0 var(--sun); }
+.rr-h { min-height: 38px; background: var(--surface-2); font-size: 12px; font-weight: 650; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+.rr-h .rc-s { text-align: center; }
+.rr.rr-h > span { font-size: 12px; font-weight: 650; color: var(--ink-3); }
+.rc-n { display: flex; align-items: center; gap: 12px; min-width: 0; padding-right: 10px; }
+.rn { display: grid; min-width: 0; }
+.rn b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rn small { margin-top: 2px; font-size: 12.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-n .badge { margin-left: auto; }
+.rc-route { display: contents; }
+.rc-d { font-size: 13.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 8px; }
+.rc-w { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 13px; font-weight: 650; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rc-w .ic { width: 14px; height: 14px; }
+.rc-w.hot { color: var(--red-deep); font-weight: 800; }
+.rr-h .rc-w { justify-content: flex-end; }
+/* зубы: номер в цвете отметки */
+.tgs { display: flex; flex-wrap: wrap; gap: 3px; }
+.tg { display: inline-flex; align-items: center; height: 20px; padding: 0 5px; border-radius: 5px; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; background: var(--line-2); color: var(--ink-2); }
+.tg-pain { background: var(--bad-bg); color: var(--bad); }
+.tg-question { background: #d8eff3; color: #15596a; }
+.tg-planned { background: var(--warn-bg); color: var(--warn); }
+.tg-more { background: none; color: var(--ink-3); }
+/* шаг маршрута: точка по центру, линии — половинками слева и справа */
+.sn { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; }
+.sn::before, .sn::after { content: ''; position: absolute; top: 50%; width: 50%; height: 2px; margin-top: -1px; }
+.sn::before { left: 0; } .sn::after { right: 0; }
+.sn.l-solid::before, .sn.r-solid::after { background: var(--ink-2); }
+.sn.l-sun::before, .sn.r-sun::after { height: 3px; background: var(--sun-deep); }
+.sn.l-dash::before, .sn.r-dash::after { height: 0; border-top: 2px dashed #b9c4c2; }
+.sn-d { position: relative; z-index: 1; display: block; flex: none; border-radius: 50%; }
+.sn-done .sn-d { width: 11px; height: 11px; background: var(--ink-2); }
+.sn-skip .sn-d { width: 9px; height: 9px; background: var(--surface); box-shadow: inset 0 0 0 1.5px #b9c4c2; }
+.sn-next .sn-d { width: 8px; height: 8px; background: #c4cecc; }
+.sn-now .sn-d { width: 18px; height: 18px; background: var(--surface); box-shadow: inset 0 0 0 3px var(--sun-deep); }
+.sn-now.t-doctor .sn-d { background: var(--sun); box-shadow: inset 0 0 0 2.5px var(--ink); }
+.sn small { position: absolute; top: calc(50% + 12px); left: 0; right: 0; text-align: center; font-size: 11.5px; font-weight: 700; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sn-now small { color: var(--ink); }
+.sn-now.t-doctor small { color: var(--sun-ink); }
+.rt-leg { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: -6px 0 0; font-size: 12.5px; color: var(--ink-3); }
+.rt-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.lg { display: block; width: 12px; height: 12px; border-radius: 50%; }
+.lg-d { background: var(--sun); box-shadow: inset 0 0 0 2px var(--ink); }
+.lg-p { background: var(--surface); box-shadow: inset 0 0 0 2.5px var(--sun-deep); }
+.lg-done { background: var(--ink-2); transform: scale(.75); }
+/* узкое окно: шаги — отдельной строкой под именем */
+@media (max-width: 1099px) {
+  .rr, .rt.jaw .rr, .rt.doc .rr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'n w' 'r r'; row-gap: 4px; padding-block: 10px 22px; }
+  .rr-h { display: none; }
+  .rc-n { grid-area: n; } .rc-w { grid-area: w; }
+  .rc-route { grid-area: r; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: 26px; margin: 0 -4px; }
+  .rc-t, .rc-d { display: none; }
 }
 
 /* сообщения: одно окно — список слева, переписка справа через черту (не две карточки, иначе сообщения
@@ -344,3 +381,48 @@ a.prow:hover { background: var(--surface-2); }
 .more-i > span { display: grid; flex: 1; min-width: 0; }
 .more-i small { color: var(--ink-3); font-size: 13px; }
 .more-i .chev { color: var(--ink-3); }
+
+/* ---------- заявки ---------- */
+.rq-lead { max-width: 68ch; margin-top: -8px; }
+.rq-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rq { display: grid; gap: 12px; }
+.rq-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.rq-id { display: grid; min-width: 0; flex: 1 1 200px; }
+.rq-id b { font-weight: 700; }
+.rq-id small { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rq-q { margin: 0; padding: 10px 14px; border: 1px solid var(--line-2); background: var(--surface-2); border-radius: 8px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.rq-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.rq-dl { list-style: none; margin: 0; padding: 0; }
+.rq-done { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--line-2); }
+.rq-done:last-child { border-bottom: 0; }
+.rq-done a, .rq-done b { font-weight: 650; }
+.rq-done small { color: var(--ink-3); font-size: 13px; overflow-wrap: anywhere; }
+.chip-new { background: var(--warn-bg); color: var(--warn); }
+.chip-ok { background: var(--ok-bg); color: var(--ok); }
+.chip-off { background: var(--line-2); color: var(--ink-2); }
+a.rq-ban { color: inherit; text-decoration: none; align-items: center; background: var(--warn-bg); border-color: #f0d98a; }
+a.rq-ban:hover { border-color: var(--sun-deep); }
+a.rq-ban .chev { margin-left: auto; }
+
+/* ---------- направления: другие лечения этого человека ---------- */
+.care { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
+.care .ic { width: 15px; height: 15px; margin-top: 2px; flex: none; color: var(--ink-3); }
+.care a { font-weight: 650; }
+
+/* ---------- WhatsApp клиники ---------- */
+.wa .card { display: grid; gap: 14px; }
+.wa-st { display: flex; gap: 10px; align-items: flex-start; }
+.wa-st .ic { flex: none; width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); stroke-width: 2.4; }
+.wa-st span { display: grid; }
+.wa-st small { color: var(--ink-3); font-size: 13px; }
+.wa .btn-text { justify-self: start; }
+
+/* ---------- ссылка-приглашение в окне карточки ---------- */
+.invite { display: grid; gap: 8px; padding: 14px 16px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line-2); }
+.invite h3 { margin: 0; font-size: 15px; }
+.invite p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.invite-r { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.invite .url-box { flex: 1 1 260px; min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--ink); }
+.wa-try { border-top: 1px solid var(--line-2); padding-top: 12px; }
+.wa-try summary { cursor: pointer; font-weight: 650; font-size: 14px; }
+.wa-try .form { margin-top: 12px; }

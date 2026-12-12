@@ -414,3 +414,7 @@
 .demo-pick:hover { border-color: var(--ink-3); background: var(--surface-2); }
 .demo-pick span { font-size: 13px; color: var(--ink-3); text-align: right; }
 @media (max-width: 420px) { .demo-pick { grid-template-columns: 1fr; } .demo-pick span { text-align: left; } }
+
+/* сообщение прошло через WhatsApp клиники */
+.msg-via { display: inline-flex; align-items: center; gap: 5px; margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--ok); }
+.msg-via .ic { width: 14px; height: 14px; }

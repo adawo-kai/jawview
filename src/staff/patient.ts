@@ -4,14 +4,14 @@
 import { t } from '../shared/i18n';
 import { $, day, h, weekdayShort, when } from '../platform/dom';
 import { icon } from '../platform/icons';
-import { dx as dxName, urgency, visitStatus } from '../platform/labels';
+import { dx as dxName, specOf, urgency, visitStatus } from '../platform/labels';
 import {
   DEMO_STUDY, DIAGNOSES, URGENCIES, fmtPhone, localDate, type Actor, type Appt, type Diagnosis, type Mark, type MarkStatus, type Patient, type Urgency,
 } from '../platform/store';
 import { miniJaw, toothChart } from '../platform/teeth';
 import { afterCard, dxCard, marksList, threadView, visitCard, type VisitMsg } from '../platform/thread';
 import {
-  L, area, avatar, clearDrafts, clearErr, confirmDialog, draft, drafts, empty, errBox, errText, field, input, openDialog, select, showErr, toast,
+  L, area, avatar, clearDrafts, clearErr, confirmDialog, copy, draft, drafts, empty, errBox, errText, field, input, openDialog, select, showErr, toast,
 } from '../platform/ui';
 import { ctx, iconBtn, lockNote, pageHead, stageChip, store } from './ctx';
 
@@ -21,6 +21,50 @@ const val = (id: string) => ($(id) as HTMLInputElement | HTMLSelectElement | nul
 /** Демо-снимок открывается в просмотрщике сам; настоящий — с диска клиники */
 export const viewerUrl = (p: Patient) => (p.studyUid === DEMO_STUDY ? '../viewer.html?demo=2' : '../viewer.html');
 const accountUrl = () => new URL('../account.html', location.href).href;
+
+// ---------- Направление к коллеге ----------
+/** Направить пациента к другому врачу клиники: второе лечение со своей перепиской, снимок тот же */
+export function referDialog(a: Actor, pid: string) {
+  const p = store.patient(a, pid);
+  const taken = new Set(store.line(a, pid).map((x) => x.doctor?.id));
+  const docs = store.doctors(a).filter((d) => !taken.has(d.id));
+  openDialog({
+    title: t('st.ref.title', { n: L(p.name) }),
+    body: (close) => {
+      const cancel = h('button', { type: 'button', class: 'btn btn-quiet', onclick: close }, t('pl.cancel'));
+      if (!docs.length) return [h('p', { class: 'dlg-text' }, t('st.ref.none')), h('div', { class: 'dlg-acts' }, cancel)];
+      const sel = select('rf-doc', docs.map((d): [string, string] => [d.id, [L(d.name), specOf(d)].filter(Boolean).join(', ')]));
+      const ok = () => {
+        clearErr('rf-err');
+        try {
+          store.refer(a, pid, sel.value);
+          const d = docs.find((x) => x.id === sel.value);
+          close();
+          toast(t('st.ref.done', { d: L(d?.name ?? '') }), { kind: 'ok' });
+          ctx.render();
+        } catch (e) { showErr('rf-err', errText(e)); }
+      };
+      return [
+        h('p', { class: 'dlg-text' }, t('st.ref.text')),
+        field(t('st.ref.to'), sel),
+        h('p', { class: 'note' }, icon('lock'), t('st.ref.privacy')),
+        errBox('rf-err'),
+        h('div', { class: 'dlg-acts' }, cancel, h('button', { type: 'button', class: 'btn btn-primary', 'data-k': 'rf-ok', onclick: ok }, icon('refer'), t('st.ref.ok'))),
+      ];
+    },
+    onClose: () => clearErr('rf-err'),
+  });
+}
+/** Другие лечения этого человека в клинике: «Ещё лечит: Нурия Абдыкадырова, хирург» */
+function otherCare(a: Actor, pid: string, canOpen: boolean) {
+  const others = store.line(a, pid).filter((x) => x.id !== pid && x.doctor);
+  if (!others.length) return null;
+  return h('p', { class: 'care' }, icon('refer'), h('span', {}, t('st.ref.also'), ' ',
+    others.map((x, i) => {
+      const label = [L(x.doctor!.name), specOf(x.doctor!)].filter(Boolean).join(', ');
+      return [i ? '; ' : '', canOpen ? h('a', { href: `#/p/${x.id}` }, label) : label];
+    })));
+}
 
 // ---------- Карточка пациента ----------
 export function patientView(a: Actor, pid: string) {
@@ -41,9 +85,11 @@ export function patientView(a: Actor, pid: string) {
       avatar(p.name, 'xl'),
       h('div', { class: 'pc-ht' },
         h('h1', { tabindex: -1 }, L(p.name)),
-        h('div', { class: 'pc-meta' }, stageChip(st.stage, st.waitSince, now), h('span', {}, doc ? t('st.p.doctor', { d: L(doc.name) }) : ''))),
+        h('div', { class: 'pc-meta' }, stageChip(st.stage, st.waitSince, now), h('span', {}, doc ? t('st.p.doctor', { d: L(doc.name) }) : '')),
+        otherCare(a, pid, s.admin)),
       h('div', { class: 'pc-acts' },
         chat ? h('a', { class: 'btn btn-primary', href: `#/inbox/${p.id}` }, icon('chat'), t('st.p.chat')) : null,
+        chat || s.admin ? h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'p-refer', onclick: () => referDialog(a, p.id) }, icon('refer'), t('st.ref.btn')) : null,
         h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'p-card', onclick: () => cardDialog(a, p.id) }, icon('key'), t('st.p.card')),
         h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'p-edit', onclick: () => editDialog(a, p.id) }, icon('edit'), t('st.p.edit')))),
     h('div', { class: 'pc-grid' },
@@ -71,11 +117,11 @@ export function patientView(a: Actor, pid: string) {
         h('dl', { class: 'card kvs' },
           kv(t('st.f.pphone'), h('a', { href: `tel:${p.phone}` }, fmtPhone(p.phone))),
           kv(t('st.f.doctor'), doc ? L(doc.name) : '—'),
-          kv(t('st.f.date'), day(p.scanDate)),
+          kv(t('st.f.date'), p.studyUid ? day(p.scanDate) : t('st.p.noScan')),
           kv(t('st.p.joinedL'), p.joinedAt ? when(p.joinedAt, now) : t('st.p.notJoined')),
           kv(t('st.p.addedL'), day(localDate(p.createdAt))),
-          kv(t('st.f.uid'), h('span', { class: 'mono small wrap' }, p.studyUid))),
-        chat ? h('a', { class: 'btn btn-quiet wide', href: viewerUrl(p), target: '_blank', rel: 'noopener' }, icon('scan'), t('st.p.openScan')) : null,
+          p.studyUid ? kv(t('st.f.uid'), h('span', { class: 'mono small wrap' }, p.studyUid)) : null),
+        chat && p.studyUid ? h('a', { class: 'btn btn-quiet wide', href: viewerUrl(p), target: '_blank', rel: 'noopener' }, icon('scan'), t('st.p.openScan')) : null,
         h('p', { class: 'muted small' }, t('st.p.scanNote')))));
 }
 function apptLine(x: Appt, now: number) {
@@ -120,8 +166,16 @@ export function cardDialog(a: Actor, pid: string, fresh = false) {
     title: t(fresh ? 'st.card.newTitle' : 'st.card.title'), wide: true, cls: 'dlg-card',
     body: (close) => {
       const card = flashCard(c.name, p.name, p.code);
+      // ссылка с кодом: одна она не открывает кабинет — нужен номер с карточки и код из SMS
+      const invite = `${accountUrl()}#/join/${p.code}`;
       return [
         fresh ? h('p', { class: 'dlg-ok' }, icon('check'), t('st.card.added', { n: L(p.name) })) : null,
+        h('section', { class: 'invite' },
+          h('h3', {}, t('st.card.inviteT')),
+          h('p', {}, t(c.wa ? 'st.card.inviteWa' : 'st.card.invite')),
+          h('div', { class: 'invite-r' },
+            h('p', { class: 'url-box mono' }, invite),
+            h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'copy-invite', onclick: () => copy(invite) }, icon('copy'), t('st.card.copy')))),
         h('p', { class: 'dlg-text' }, t('st.card.text')),
         card,
         h('div', { class: 'dlg-acts' },
@@ -293,10 +347,12 @@ export function conversation(a: Actor, pid: string) {
       avatar(p.name),
       h('div', { class: 'conv-ht' },
         h('h2', {}, h('a', { href: `#/p/${p.id}` }, L(p.name))),
-        h('p', {}, stageChip(st.stage, st.waitSince, now), h('span', { class: 'muted conv-scan' }, t('st.p.scan', { d: day(p.scanDate) })))),
+        h('p', {}, stageChip(st.stage, st.waitSince, now), h('span', { class: 'muted conv-scan' }, p.studyUid ? t('st.p.scan', { d: day(p.scanDate) }) : t('st.p.noScan'))),
+        otherCare(a, pid, s.admin)),
       h('div', { class: 'conv-acts' },
         h('button', { type: 'button', class: 'btn btn-quiet btn-sm only-mid', 'data-k': 'sum', 'aria-label': t('st.conv.summary'), onclick: () => openDialog({ title: L(p.name), wide: true, body: () => summary(a, p, Date.now()) }) }, icon('tooth'), h('span', { class: 'lbl' }, t('st.conv.summary'))),
-        h('a', { class: 'btn btn-quiet btn-sm', href: viewerUrl(p), target: '_blank', rel: 'noopener', 'aria-label': t('st.p.openScan') }, icon('scan'), h('span', { class: 'lbl' }, t('st.p.openScan'))),
+        p.studyUid ? h('a', { class: 'btn btn-quiet btn-sm', href: viewerUrl(p), target: '_blank', rel: 'noopener', 'aria-label': t('st.p.openScan') }, icon('scan'), h('span', { class: 'lbl' }, t('st.p.openScan'))) : null,
+        iconBtn('refer', t('st.ref.btn'), () => referDialog(a, pid), 'c-refer'),
         iconBtn('key', t('st.p.card'), () => cardDialog(a, pid), 'c-card'))),
     h('div', { class: 'conv-body' },
       h('div', { class: 'conv-main' },

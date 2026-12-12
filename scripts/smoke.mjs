@@ -174,6 +174,45 @@ await check('платформа: клиника заносит пациента 
   if (errs.length) throw new Error('ошибки в других вкладках: ' + errs.slice(0, 3).join(' | '));
 });
 
+await check('клиника: маршрут, заявка из поиска → врач → кабинет пациента, направление, WhatsApp', async (page, ctx) => {
+  await page.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
+  await staffLogin(page, '0700 000 011');
+  // маршрут: таблица с ходом врача
+  await page.goto(`${ST}#/patients`);
+  await page.waitForSelector('.rt .rr[data-k^=pr-]');
+  if (Number(await page.textContent('[data-k=rt-doctor] b')) < 1) throw new Error('нет пациентов, которые ждут врача');
+  // заявка Нурлана к хирургу: предложена Нурия, после принятия — карточка у неё
+  await page.goto(`${ST}#/requests`);
+  await page.click('[data-k^=rq-ok-]');
+  await page.waitForSelector('#rq-doc');
+  if (!/Нурия/.test(await page.$eval('#rq-doc', (el) => el.options[el.selectedIndex].text))) throw new Error('по заявке к хирургу предложен не хирург');
+  await page.click('[data-k=rq-accept]');
+  await page.waitForURL(/#\/p\//);
+  // направление Мээрим к коллеге: в переписке видно второе лечение
+  await page.goto(`${ST}#/inbox/demo-p-4`);
+  await page.click('[data-k=c-refer]');
+  await page.waitForSelector('#rf-doc');
+  await page.click('[data-k=rf-ok]');
+  await page.waitForSelector('.conv-h .care');
+  // ответ пациента из WhatsApp: в переписке с пометкой, опасный текст — только текстом
+  await page.goto(`${ST}#/clinic`);
+  await page.click('[data-k=wa-try]');
+  await page.selectOption('#wt-from', '+996700000004');
+  await page.fill('#wt-text', `Из WhatsApp ${XSS}`);
+  await page.click('[data-k=wt-send]');
+  await page.goto(`${ST}#/inbox/demo-p-4`);
+  await page.waitForSelector('.msg-via');
+  await noInjection(page);
+  // Нурлан входит по своему номеру — лечение у Нурии уже в кабинете
+  const pt = await ctx.newPage();
+  await pt.goto(`${PT}#/login`);
+  await pt.fill('#l-phone', '0700 000 009'); await pt.click('#l-submit');
+  await pt.waitForSelector('.sms-t b');
+  await pt.fill('#l-otp', (await pt.textContent('.sms-t b')).trim()); await pt.click('#l-otp-submit');
+  await pt.waitForSelector('.route');
+  if (!/Нурия/.test(await pt.textContent('#app'))) throw new Error('принятая заявка не видна в кабинете');
+});
+
 await check('платформа: кто что видит — администратор без переписки, врач без чужих пациентов', async (page, ctx) => {
   await ctx.addInitScript(() => localStorage.setItem('tish:lang', 'ru'));
   await staffLogin(page, '0700 000 013'); // Гульнара: только администратор
@@ -340,7 +379,7 @@ await check('платформа на трёх языках: в английск�
   await patientLogin(page, 'JV-7K3M-Q9XA', '0700 000 001');
   for (const r of ['#/', '#/chat', '#/visits', '#/docs', '#/profile', '#/add', '#/add/find', '#/add/code', '#/add/c/demo-clinic-4']) await look(`${PT}${r}`, 'h1');
   await staffLogin(page, '0700 000 011');
-  for (const r of ['#/', '#/patients', '#/inbox/demo-p-1', '#/p/demo-p-1', '#/visits', '#/team', '#/clinic', '#/me']) await look(`${ST}${r}`, '#app h1, #app h2');
+  for (const r of ['#/', '#/patients', '#/inbox/demo-p-1', '#/p/demo-p-1', '#/requests', '#/visits', '#/team', '#/clinic', '#/me']) await look(`${ST}${r}`, '#app h1, #app h2');
   if (fails.length) throw new Error('по-русски осталось — ' + fails.join(' ;; '));
   if (await page.evaluate(() => document.documentElement.lang) !== 'en') throw new Error('lang у страницы не en');
   // смена языка на ходу: черновик остаётся, подписи — на кыргызском
@@ -400,7 +439,7 @@ await check('платформа на телефоне (390 px): ни одной 
   await patientLogin(page, 'JV-7K3M-Q9XA', '0700 000 001');
   for (const r of ['#/', '#/chat', '#/visits', '#/docs', '#/profile', '#/add', '#/add/find', '#/add/c/demo-clinic', '#/add/c/demo-clinic-4']) await look(`${PT}${r}`, 'h1');
   await staffLogin(page, '0700 000 011');
-  for (const r of ['#/', '#/patients', '#/inbox', '#/inbox/demo-p-4', '#/p/demo-p-1', '#/visits', '#/team', '#/clinic', '#/me', '#/more']) await look(`${ST}${r}`, '#app h1:visible, #app h2:visible');
+  for (const r of ['#/', '#/patients', '#/inbox', '#/inbox/demo-p-4', '#/p/demo-p-1', '#/requests', '#/visits', '#/team', '#/clinic', '#/me', '#/more']) await look(`${ST}${r}`, '#app h1:visible, #app h2:visible');
   if (fails.length) throw new Error(fails.join(' ;; '));
 });
 

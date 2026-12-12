@@ -1188,8 +1188,9 @@ export class Store {
         m = { ...base, from: 'doctor', by, kind: 'aftercare', done, recs, ...(next ? { next } : {}) };
       } else throw new FormError('denied');
     }
-    // клиника подключила WhatsApp, пациент выбрал его — сообщение врача уходит и туда
-    if (c.side === 'doctor' && this.clinicById(c.p.clinicId)?.wa && c.p.notify === 'whatsapp') m.via = 'wa';
+    // клиника подключила WhatsApp, а пациент выбрал его или сам написал оттуда последним — ответ уходит и туда
+    if (c.side === 'doctor' && this.clinicById(c.p.clinicId)?.wa
+      && (c.p.notify === 'whatsapp' || this.msgsOf(pid).filter((x) => x.from === 'patient').at(-1)?.via === 'wa')) m.via = 'wa';
     if (!validMsg(m)) { this.reload(); throw new FormError('message'); }
     this.push(m);
     this.db.read[`${c.side}:${pid}`] = now;

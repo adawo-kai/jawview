@@ -219,6 +219,10 @@ describe('направление к коллеге и WhatsApp клиники', 
     expect(s.waInbound('demo-clinic-2', '0700 000 001', 'нет WhatsApp')).toBeNull();
     expect(code(() => s.connectWhatsApp(AIBEK, '0700 000 100'))).toBe('ok'); // Айбек — администратор
     expect(code(() => s.connectWhatsApp(NURIYA, '0700 000 100'))).toBe('denied');
+    // пациент без WhatsApp в уведомлениях написал из WhatsApp — ответ врача уходит туда же
+    expect(s.send(AIBEK, 'demo-p-4', { kind: 'text', text: 'Мимо WhatsApp' }).via).toBeUndefined();
+    expect(s.waInbound(DEMO_CLINIC, '+996700000004', 'Можно в 16:00?')).toBe('demo-p-4');
+    expect(s.send(AIBEK, 'demo-p-4', { kind: 'text', text: 'Да, в 16:00' }).via).toBe('wa');
     s.disconnectWhatsApp(GULNARA);
     expect(s.send(AIBEK, 'demo-p-1', { kind: 'text', text: 'Без WhatsApp' }).via).toBeUndefined();
   });
