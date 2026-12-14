@@ -540,6 +540,9 @@ export const STRINGS: Record<string, Entry> = {
   'l.nav.faq': e('Суроолор', 'Вопросы', 'FAQ'),
   // кабинет пациента: переписка с врачом своей клиники
   'l.login': e('Кирүү', 'Войти', 'Sign in'),
+  // вход в приложение клиники (app/)
+  'l.clinic': e('Клиника үчүн кирүү', 'Вход для клиники', 'Clinic sign-in'),
+  'l.clinicT': e('Клиниканын дарыгерлери жана администраторлору үчүн тиркеме', 'Приложение для врачей и администраторов клиники', 'App for clinic dentists and front desk'),
   'l.loginT': e('Бейтаптын кабинети: дарыгер менен кат алышуу', 'Кабинет пациента: переписка с врачом', 'Patient account: messages with your dentist'),
   'l.cta.open': e('Сүрөттү ачуу', 'Открыть снимок', 'Open my scan'),
   'l.cta.demo': e('Демону көрүү', 'Посмотреть демо', 'Try the demo'),

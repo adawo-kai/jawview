@@ -393,7 +393,8 @@ await check('платформа на трёх языках: в английск�
 
 await check('платформа: входы с сайта, сайт для пациентов, манифест приложения клиники', async (page) => {
   await page.goto(`${BASE}/`);
-  if (await page.locator('.hd-login').getAttribute('href') !== './account.html') throw new Error('на лендинге нет входа в кабинет');
+  if (await page.locator('.hd-login').first().getAttribute('href') !== './account.html') throw new Error('на лендинге нет входа в кабинет');
+  if (await page.locator('.hd-clinic').getAttribute('href') !== './app/') throw new Error('на лендинге нет входа для клиники');
   // сайт для пациентов: найти клинику по городу и по названию, войти
   await page.goto(`${BASE}/patients.html`);
   await page.waitForSelector('.ps-clinic');
