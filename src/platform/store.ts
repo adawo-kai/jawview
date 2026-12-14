@@ -389,6 +389,8 @@ export type StaffLookup = { ok: false; reason: 'format' } | { ok: true; phone: s
 
 export class Store {
   db: Db;
+  /** Ответ врача ушёл с пометкой WhatsApp — приложение клиники передаёт его на сервер (настоящий WhatsApp, пилот) */
+  onWaOut: ((m: Msg, p: Patient) => void) | null = null;
   /** Переписка по пациентам, по времени; сбрасывается при любом изменении */
   private idx: Map<string, Msg[]> | null = null;
 
@@ -1195,6 +1197,7 @@ export class Store {
     this.push(m);
     this.db.read[`${c.side}:${pid}`] = now;
     this.save();
+    if (m.via === 'wa') { try { this.onWaOut?.(m, c.p); } catch { /* сеть не должна ломать отправку в приложении */ } }
     return m;
   }
   /** Пациент отвечает на приглашение: придёт или нет (с причиной). От подтверждённого приёма тоже можно отказаться */

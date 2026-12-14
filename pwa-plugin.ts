@@ -56,6 +56,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // сервер (WhatsApp и т.п.) — всегда из сети, никогда из кэша
+  if (url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
     // страницы: сначала сеть (свежая версия), без сети — из кэша
     e.respondWith(

@@ -8,6 +8,7 @@ import { AREAS, fmtPhone, type Actor, type Clinic, type Staff, type StaffForm } 
 import { cities } from '../platform/strings';
 import { L, area, avatar, clearDrafts, clearErr, confirmDialog, copy, errBox, errText, field, input, openDialog, opt, select, showErr, toast } from '../platform/ui';
 import { ctx, pageHead, store } from './ctx';
+import { waCfg, waConnect, waDisconnect, waLiveOn } from './wa-live';
 
 const cancelBtn = (close: () => void) => h('button', { type: 'button', class: 'btn btn-quiet', onclick: close }, t('pl.cancel'));
 export const accountUrl = () => new URL('../account.html', location.href).href;
@@ -212,6 +213,7 @@ function waBlock(a: Actor, s: Staff, c: Clinic) {
           h('p', { class: 'wa-st on' }, icon('check'), h('span', {}, h('b', {}, t('st.wa.on', { p: fmtPhone(on.phone) })), h('small', {}, t('st.wa.onText')))),
           h('ul', { class: 'ticks' }, h('li', {}, t('st.wa.how1')), h('li', {}, t('st.wa.how2')), h('li', {}, t('st.wa.how3'))),
           waTry(a, c),
+          waLive(),
           s.admin ? h('button', { class: 'btn btn-text', type: 'button', 'data-k': 'wa-off', onclick: off }, t('st.wa.off')) : null,
         ]
         : [
@@ -224,6 +226,41 @@ function waBlock(a: Actor, s: Staff, c: Clinic) {
             : h('p', { class: 'note' }, icon('lock'), t(s.admin ? 'st.team.afterReview' : 'st.wa.adminOnly')),
         ],
       h('p', { class: 'muted small' }, t('st.wa.proto'))));
+}
+
+/** Настоящий WhatsApp на тестовом номере Meta: включается паролем сервера в этой вкладке */
+function waLive() {
+  const on = waLiveOn();
+  const connect = async (e: Event) => {
+    e.preventDefault();
+    clearErr('wl-err');
+    const el = document.getElementById('wl-key') as HTMLInputElement | null, btn = document.getElementById('wl-on') as HTMLButtonElement | null;
+    const v = el?.value.trim() ?? '';
+    if (!v) { showErr('wl-err', t('pl.err.required')); el?.focus(); return; }
+    if (btn) btn.disabled = true;
+    const err = await waConnect(v);
+    if (btn) btn.disabled = false;
+    if (err) { showErr('wl-err', t(`st.wl.e.${err}`)); return; }
+    if (el) el.value = '';
+    ctx.render();
+  };
+  const miss = waCfg ? (['token', 'phone', 'secret', 'verify', 'store'] as const).filter((k) => !waCfg![k]) : [];
+  const names = { token: 'WA_TOKEN', phone: 'WA_PHONE_ID', secret: 'WA_APP_SECRET', verify: 'WA_VERIFY_TOKEN', store: 'Blob' };
+  return h('details', { class: 'wa-try wa-live', open: on || undefined },
+    h('summary', { 'data-k': 'wl' }, t('st.wl.title')),
+    h('div', { class: 'form' },
+      h('p', { class: 'muted small' }, t('st.wl.lead')),
+      on
+        ? [
+          h('p', { class: 'wa-st on' }, icon('check'), h('span', {}, h('b', {}, t('st.wl.onNow')), h('small', {}, t('st.wl.onText')))),
+          miss.length ? h('p', { class: 'note' }, icon('alert'), t('st.wl.cfg', { k: miss.map((k) => names[k]).join(', ') })) : null,
+          h('p', { class: 'muted small' }, t('st.wl.test')),
+          h('div', { class: 'form-acts' }, h('button', { class: 'btn btn-quiet', type: 'button', 'data-k': 'wl-off', onclick: () => { waDisconnect(); ctx.render(); } }, t('st.wl.off'))),
+        ]
+        : h('form', { class: 'form', onsubmit: connect, novalidate: true },
+          field(t('st.wl.key'), input('wl-key', { type: 'password', autocomplete: 'off', maxlength: 200 }), t('st.wl.keyH')),
+          errBox('wl-err'),
+          h('div', { class: 'form-acts' }, h('button', { class: 'btn btn-quiet', type: 'submit', id: 'wl-on', 'data-k': 'wl-on' }, icon('chat'), t('st.wl.on'))))));
 }
 
 /** Прототип: ответить как пациент из WhatsApp — так сервер получил бы сообщение от Meta */

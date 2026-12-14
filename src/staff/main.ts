@@ -21,6 +21,7 @@ import { inboxView, meView, moreView, patientsView, resetFilters, todayView, vis
 import { enterConversation, leaveConversation, patientView, newPatientDialog, resetCompose } from './patient';
 import { newRequests, requestsView } from './requests';
 import { registerStaffStrings } from './strings';
+import { waDisconnect, waInit } from './wa-live';
 
 registerPlatformStrings();
 registerStaffStrings();
@@ -117,6 +118,7 @@ let wasIn = false;
 let shownSid: string | null = null;
 function logout() {
   shownSid = null;
+  waDisconnect();
   signOut();
   forget();
   setOutNote('bye');
@@ -199,6 +201,7 @@ function render(fresh = false) {
   if (focusSearch) { focusSearch = false; $('pq')?.focus(); }
 }
 ctx.render = render;
+waInit();
 
 // ---------- События ----------
 addEventListener('hashchange', () => { clearAllErrs(); render(true); });
